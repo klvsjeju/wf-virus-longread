@@ -154,7 +154,7 @@ def consensus_table(sample):
     html.p('Consensus sequences are generated from independently DP/QUAL/AF-filtered PASS variants with the selected '
            'bcftools consensus options and optional low-coverage mask. '
            'Report variant statistics describe the independently DP/QUAL-selected normalized VCF. '
-           'Consensus uses PASS variants and can be restricted further by consensus options.')
+           'Both VCFs require REF <= ALT allele depth (AD). Consensus uses PASS variants and can be restricted further by consensus options.')
     if 'Mask BED' in sample['files']:
         html.a('Download low-coverage mask BED', href=quote(sample['files']['Mask BED'], safe='/'))
 
@@ -269,7 +269,7 @@ def render(samples, settings, output):
         if reference:
             with report.add_section('Variant calling', 'Variants'):
                 html.p('Statistics from bcftools stats on the QUAL/DP-filtered normalized Clair3 VCF '
-                       '(<sample>_norm.vcf.gz), after the configured variant DP/QUAL selection. Consensus DP/QUAL/AF selection is independent. Qualifying PASS and non-PASS records are included. '
+                       '(<sample>_norm.vcf.gz), after the configured variant DP/QUAL selection and default REF <= ALT AD filter. Consensus DP/QUAL/AF selection is independent. Qualifying PASS and non-PASS records are included. '
                        'Complementary substitutions are grouped, as in the reference workflow.')
                 table([dict({'Sample': row['sample']}, **row['variants']['counts'])
                        for row in reference if row.get('variants')])

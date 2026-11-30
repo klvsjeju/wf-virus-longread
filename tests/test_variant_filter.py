@@ -8,7 +8,7 @@ import unittest
 import sys
 import base64
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'bin'))
-from analysis_options import prepare, resolve
+from analysis_options import AD_BALANCE_FILTER, prepare, resolve
 
 BCFTOOLS=shutil.which('bcftools') or str(Path.home()/'miniconda3/envs/vzv_longread/bin/bcftools')
 
@@ -31,7 +31,7 @@ class AnalysisOptionsTests(unittest.TestCase):
     def test_defaults_zero_and_validation(self):
         self.assertEqual(resolve('consensus','')['min_af'],0.5)
         for kind,text in [('variant','--min-qual 0 --min-dp 0'),('consensus','--min-qual 0 --min-dp 0 --min-af 0')]:
-            self.assertEqual(resolve(kind,text)['expression'],'')
+            self.assertEqual(resolve(kind,text)['expression'],AD_BALANCE_FILTER)
         self.assertNotIn('FORMAT/DP',resolve('variant','--min-dp 0')['expression'])
         for kind,text in [('variant','--min-dp -1'),('consensus','--min-af 50'),('variant','--min-dp 1.5'),('variant','--min-qual nan')]:
             with self.subTest(text=text),self.assertRaises(SystemExit):resolve(kind,text)
@@ -52,11 +52,12 @@ class VariantFilterTests(unittest.TestCase):
                     '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
                     '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
                     '##FORMAT=<ID=AF,Number=A,Type=Float,Description="Allele fraction">\n'
+                    '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allele depths">\n'
                     '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts\n')
             cases=[(10,30,0.5,'PASS'),(9.99,30,0.9,'PASS'),(10,29,0.9,'PASS'),
                    (11,31,0.8,'PASS'),('.',30,0.9,'PASS'),(10,'.',0.9,'PASS'),
                    (30,40,0.9,'LowQual'),(30,40,0.4999,'PASS'),(30,40,'.','PASS')]
-            text=header+''.join(f'ref\t{i}\t.\tA\tC\t{q}\t{f}\t.\tGT:DP:AF\t1:{d}:{af}\n' for i,(q,d,af,f) in enumerate(cases,1))
+            text=header+''.join(f'ref\t{i}\t.\tA\tC\t{q}\t{f}\t.\tGT:DP:AF:AD\t1:{d}:{af}:15,15\n' for i,(q,d,af,f) in enumerate(cases,1))
             source=folder/'s_merge_output.vcf.gz'
             subprocess.run([BCFTOOLS,'view','-Oz','-o',str(source)],input=text,text=True,check=True,capture_output=True)
             all_calls=[str(i) for i in range(1,10)]
@@ -91,4 +92,33 @@ class VariantFilterTests(unittest.TestCase):
             import json
             resolved=json.loads((root/'result/analysis_options.json').read_text())
             self.assertEqual(resolved['mask']['min_depth'],2)
-            self.assertEqual(resolved['variant']['expression'],'')
+            self.assertEqual(resolved['variant']['expression'],AD_BALANCE_FILTER)
+
+    def test_ref_alt_ad_comparison_missing_and_split_multiallelic(self):
+        script=(Path(__file__).resolve().parents[1]/'bin/reference.sh').read_text()
+        selection=script[script.index('# Both outputs'):script.index('bcftools stats')]
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);folder=root/'result/varcalling';folder.mkdir(parents=True)
+            ref=root/'ref.fa';ref.write_text('>ref\n'+'A'*100+'\n')
+            header=('##fileformat=VCFv4.2\n##contig=<ID=ref,length=100>\n'
+                    '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+                    '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Depth">\n'
+                    '##FORMAT=<ID=AF,Number=A,Type=Float,Description="Allele fraction">\n'
+                    '##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Allele depths">\n'
+                    '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts\n')
+            ads=['15,15','2,28','28,2','.', '.,25','25,.','0,0','0,30','30,0']
+            text=header+''.join(f'ref\t{i}\t.\tA\tC\t20\tPASS\t.\tGT:DP:AF:AD\t1:30:0.9:{ad}\n'
+                                for i,ad in enumerate(ads,1))
+            text+='ref\t10\t.\tA\tC,G\t20\tPASS\t.\tGT:DP:AF:AD\t2:30:0.6,0.6:10,8,12\n'
+            source=folder/'s_merge_output.vcf.gz'
+            subprocess.run([BCFTOOLS,'view','-Oz','-o',str(source)],input=text,text=True,check=True,capture_output=True)
+            env=dict(os.environ,SAMPLE='s',REF=str(ref),PATH=str(Path(BCFTOOLS).parent)+os.pathsep+os.environ['PATH'])
+            for variant,consensus in [('', ''),('--min-qual 0 --min-dp 0','--min-qual 0 --min-dp 0 --min-af 0')]:
+                with self.subTest(variant=variant,consensus=consensus):
+                    prepare(variant,consensus,'',root/'resolved.json')
+                    subprocess.run(['bash','-euo','pipefail','-c','source resolved.env\n'+selection],cwd=root,env=env,check=True,capture_output=True)
+                    for suffix in ('norm','norm.cons'):
+                        result=subprocess.run([BCFTOOLS,'query','-f','%POS:%ALT[ %AD]\n',str(folder/f's_{suffix}.vcf.gz')],text=True,capture_output=True,check=True)
+                        self.assertEqual(result.stdout.splitlines(),['1:C 15,15','2:C 2,28','7:C 0,0','8:C 0,30','10:G 10,12'])
+            raw=subprocess.run([BCFTOOLS,'view','-H',str(source)],text=True,capture_output=True,check=True)
+            self.assertEqual(len(raw.stdout.splitlines()),10)

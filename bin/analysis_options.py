@@ -28,6 +28,11 @@ def encode(value):
     return base64.b64encode(value.encode()).decode()
 
 
+# Each task contains one sample; multiallelic calls are split before selection.
+AD_BALANCE_FILTER = ('FORMAT/AD[0:0]!="." && FORMAT/AD[0:1]!="." && '
+                     'FORMAT/AD[0:0]<=FORMAT/AD[0:1]')
+
+
 def resolve(kind, text):
     parser = argparse.ArgumentParser(prog=f'{kind} options', allow_abbrev=False)
     if kind == 'mask':
@@ -45,12 +50,14 @@ def resolve(kind, text):
     if kind != 'variant':
         parse_options('depth' if kind == 'mask' else 'consensus', encode(shlex.join(extra)))
     values = vars(args)
-    clauses = []
+    clauses = [AD_BALANCE_FILTER] if kind != 'mask' else []
     for key, field in [('min_qual','QUAL'),('min_dp','FORMAT/DP'),('min_af','FORMAT/AF')]:
         value = values.get(key, 0)
         # Disabled means no comparison or missing-value requirement for that field.
         if value > 0:
             clauses += [f'{field}!="."', f'{field}>={value:g}']
+    if kind != 'mask':
+        values['require_alt_depth_at_least_ref'] = True
     return dict(values, expression=' && '.join(clauses), extra=extra)
 
 

@@ -112,7 +112,7 @@ For report QC, the retained reads are mapped back to those contigs. Primary mapp
 
 The selected reference is indexed, reads are aligned using `mini_align`, and samtools removes unmapped, secondary, supplementary and low-MAPQ alignments. Clair3 performs ONT haploid-sensitive variant calling using the selected checkpoint.
 
-Bcftools normalizes the merged calls, then selects the two VCFs independently. `variant_opts` controls `<sample>_norm.vcf.gz` (default DP >=30, QUAL >=10); report statistics and annotation use this VCF, including qualifying non-PASS records. `consensus_opts` controls `<sample>_norm.cons.vcf.gz` (default DP >=30, QUAL >=10, AF >=0.5, plus caller PASS). A threshold set to 0 disables that comparison, including its missing-value requirement. Setting both variant thresholds to 0 retains all normalized records; setting all three consensus thresholds to 0 retains all caller-PASS records without DP/QUAL/AF selection. Consensus does not inherit the variant VCF thresholds. Clair3 `min_coverage` remains a separate upstream caller setting; disabling downstream filters cannot restore calls absent from Clair3 output.
+Bcftools normalizes the merged calls, then selects the two VCFs independently. `variant_opts` controls `<sample>_norm.vcf.gz` (default DP >=30, QUAL >=10); report statistics and annotation use this VCF, including qualifying non-PASS records. `consensus_opts` controls `<sample>_norm.cons.vcf.gz` (default DP >=30, QUAL >=10, AF >=0.5, plus caller PASS). A threshold set to 0 disables that comparison, including its missing-value requirement. Setting both variant thresholds to 0 disables DP/QUAL selection; setting all three consensus thresholds to 0 disables DP/QUAL/AF selection. Both VCFs always require sample AD REF depth <= ALT depth, including equal counts; missing REF or ALT AD is excluded. Caller PASS is also required for consensus. The AD comparison is applied after multiallelic splitting, using the REF and the selected ALT counts rather than summing all ALT counts. Consensus does not inherit the variant VCF thresholds. Clair3 `min_coverage` remains a separate upstream caller setting; disabling downstream filters cannot restore calls absent from Clair3 output.
 
 ### 3. Optional variant annotation
 
@@ -179,7 +179,7 @@ Advanced fields identify applicable modes with `[de novo]` or `[reference-based]
 | `consensus_opts` | `--min-dp 30 --min-qual 10 --min-af 0.5` | Thresholds for norm.cons.vcf.gz only. |
 | `mask_opts` | `--min-depth 30 -q 15 -Q 20` | Mask positions below 30x after base/MAPQ selection. |
 
-Use `--min-dp 0 --min-qual 0` to disable both variant thresholds. Use `--min-dp 0 --min-qual 0 --min-af 0` to disable all three consensus thresholds; caller PASS status is still required. AF uses fractions, so 0.5 means 50% inclusive. Empty fields use workflow defaults. Omitting a flag keeps its default; explicitly set it to 0 to disable it.
+Use `--min-dp 0 --min-qual 0` to disable both variant thresholds. Use `--min-dp 0 --min-qual 0 --min-af 0` to disable all three consensus thresholds; caller PASS status is still required, and the default REF <= ALT AD rule remains active for both VCFs. AF uses fractions, so 0.5 means 50% inclusive. Empty fields use workflow defaults. Omitting a flag keeps its default; explicitly set it to 0 to disable it.
 
 Additional bcftools consensus arguments can follow the workflow flags, for example `--min-dp 30 --min-qual 10 --min-af 0.5 --mask-with N`. Extra include/exclude expressions further restrict sequence generation and do not alter either published VCF.
 

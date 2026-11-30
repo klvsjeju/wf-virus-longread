@@ -130,18 +130,19 @@
           "default": 30,
           "minimum": 0
         },
-         "variant_opts": {
+        "variant_opts": {
           "type": "string",
           "title": "[reference-based] Additional variant options",
           "default": "--min-dp 30 --min-qual 10",
-          "description": "Independent thresholds for the VCF file. Default: --min-dp 30 --min-qual 10."
+          "description": "Independent thresholds for the VCF file. Default: --min-dp 30 --min-qual 10.",
+          "help_text": "Default AD filter: REF read count <= ALT read count. Applied together with DP/QUAL filters; missing REF or ALT AD is excluded. This rule remains active when numeric thresholds are 0."
         },
         "consensus_opts": {
           "type": "string",
           "title": "[reference-based] Additional consensus options",
           "description": "Independent thresholds applied only to the VCF file used to generate the consensus. Default: --min-dp 30 --min-qual 10 --min-af 0.5.",
           "default": "--min-dp 30 --min-qual 10 --min-af 0.5",
-          "help_text": "AF is a fraction: 0.5 = 50%, inclusive."
+          "help_text": "AF is a fraction: 0.5 = 50%, inclusive. Default AD filter: REF read count <= ALT read count. Applied together with DP/QUAL filters; missing REF or ALT AD is excluded. This rule remains active when numeric thresholds are 0."
         },
         "mask_opts": {
           "type": "string",

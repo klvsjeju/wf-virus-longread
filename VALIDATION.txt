@@ -243,3 +243,20 @@ Default AD reference/alternate balance filter (2026-11-30, version retained at 0
 - Added the fixed default sample AD condition REF <= ALT to the existing independent variant and consensus filter expressions, alongside DP/QUAL and consensus AF. No extra UI control is introduced. Equal counts pass; missing REF/ALT AD values fail. Existing numeric thresholds and caller PASS policy are unchanged.
 - AD comparison runs after bcftools multiallelic splitting, comparing the first sample's REF and selected ALT AD fields. It is not an AF/DP approximation and does not sum other ALT counts. Numeric zero-disable settings do not disable this newly requested default AD rule. Resolved settings record require_alt_depth_at_least_ref=true.
 - Four focused tests passed with actual local bcftools/samtools, including REF<ALT, REF=ALT, REF>ALT, absent/partial AD, 0,0 equality, multiallelic AD=10,8,12 retaining G=12 but excluding C=8, all-zero numeric settings, independent selections, raw caller preservation and full reference postprocessing. git diff --check passed. No full biological workflow rerun.
+
+Sample summary read lengths (2026-12-07):
+- Confirmed min_length and max_length columns in existing fastcat output. The summary combines extrema across files with retained reads and displays missing values when statistics are unavailable.
+- The regression checks extrema across multiple files and excludes an empty retained-read chunk.
+
+Variant chart axes and display (2026-12-07):
+- Substitution tiles show separate directed substitutions on a 4 × 4 grid with Alternative on X and Reference on Y. Tiles have black outlines and the color scale is hidden.
+- Indel histograms label Y as Count and expand narrow X ranges to at least 5 bp. A single -2 bp deletion gives a range of -4.5 to 0.5 bp.
+- Nine report metrics and rendering tests passed in the wf-common container with EZCHARTS_DEBUG=1. git diff --check passed.
+
+Variant calling table layout:
+- Matched the reference report's bold subsection treatment and verified the rendered subsection sequence and both table column orders.
+- Confirmed the field mapping against bcftools stats output from a synthetic VCF. Nine report metrics and rendering tests passed in wf-common with EZCHARTS_DEBUG=1.
+
+HTML report section removal:
+- Removed Basecalling and Clair3 models, Result files, and Execution from the HTML report. Excluded mini_align from the Software versions table.
+- Nine report metrics and rendering tests passed in wf-common with EZCHARTS_DEBUG=1.

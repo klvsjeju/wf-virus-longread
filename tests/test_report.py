@@ -36,7 +36,7 @@ class ReportTests(unittest.TestCase):
             report.aggregate([row],{'effective_min_read_length':1000},p)
             text=(p/'wf-virus-longread-report.html').read_text()
             self.assertTrue('De novo minimum read length: 1000 bp.' in text)
-            self.assertTrue('Fastcat histograms and retained read counts describe reads that passed the filter.' in text)
+            self.assertTrue('Fastcat histograms describe reads that passed the filter.' in text)
 
     def test_reference_optional_mask(self):
         with tempfile.TemporaryDirectory() as d:

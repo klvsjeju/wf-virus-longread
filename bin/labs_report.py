@@ -22,7 +22,7 @@ from ezcharts.layout.snippets import Grid, Tabs
 from ezcharts.layout.snippets.table import DataTable
 import pandas as pd
 from report_branding import apply_branding
-from bokeh.models import Line, Title
+from bokeh.models import Line, Range1d, Title
 
 
 # Shared red theme for integrated report charts.
@@ -88,13 +88,11 @@ def variant_plots(sample):
     if not stats:
         html.p('No variant statistics available.')
         return
-    # Pair complementary substitutions, as in the reference workflow report.
-    complement = str.maketrans('ACGT', 'TGCA')
-    counts = pd.DataFrame(0.0, index=['A', 'C'], columns=list('ACGT'))
+    bases = list('ACGT')
+    counts = pd.DataFrame(0.0, index=bases, columns=bases).rename_axis(
+        index='Reference', columns='Alternative')
     for change, count in stats['substitutions'].items():
         ref, alt = change.split('>')
-        if ref not in 'AC' and ref in 'GT':
-            ref, alt = ref.translate(complement), alt.translate(complement)
         if ref in counts.index and alt in counts.columns:
             counts.loc[ref, alt] += count
     with Grid(columns=2):
@@ -102,7 +100,14 @@ def variant_plots(sample):
         if total:
             plot = ezc.heatmap((counts * 100 / total).round(1).T, vmin=0, cmap=SUBSTITUTION_PALETTE)
             plot.title = dict(text='Substitution types (%)')
+            plot.xAxis.axisLabel.rotate = 0
+            for axis in (plot.xAxis, plot.yAxis):
+                axis.nameLocation = 'center'
+                axis.nameGap = 30
+            plot.series[0].itemStyle.borderColor = 'black'
+            plot.series[0].itemStyle.borderWidth = 0.5
             plot.series[0].label.formatter = '{@[2]} %'
+            plot.visualMap[0].show = False
             EZChart(plot, 'epi2melabs')
         else:
             html.p('No substitutions were found for this sample.')
@@ -110,7 +115,12 @@ def variant_plots(sample):
             frame = pd.DataFrame(stats['indels'])
             plot = ezc.histplot(data=frame['length'], x='length', discrete=True, weights=frame['count'], title='Insertion and deletion lengths', color=CHART_PRIMARY)
             plot._fig.xaxis.axis_label = 'Indel length / bases (deletions negative)'
-            plot._fig.yaxis.axis_label = 'Number of sites'
+            plot._fig.yaxis.axis_label = 'Count'
+            left = frame['length'].min() - 0.5
+            right = frame['length'].max() + 0.5
+            if right - left < 5:
+                midpoint = (left + right) / 2
+                plot._fig.x_range = Range1d(midpoint - 2.5, midpoint + 2.5)
             EZChart(plot, 'epi2melabs')
         else:
             html.p('No indels were found for this sample.')
@@ -167,23 +177,6 @@ def annotation_table(sample):
     table(data['preview'])
 
 
-def model_table(sample):
-    model = sample.get('clair3_model') or {}
-    basecaller = sample['basecaller']
-    table([{'Basecalling model': basecaller.get('selected') or 'Unknown',
-            'Clair3 model': model.get('model_id', 'Not used'),
-            'Model source': model.get('source', 'Not used')}])
-    if model:
-        html.p('Full checkpoint identity and hashes are recorded in the model selection JSON.')
-
-
-def file_links(sample):
-    with html.ul():
-        for label, path in sample['files'].items():
-            with html.li():
-                html.a(label, href=quote(path, safe='/'))
-
-
 def render(samples, settings, output):
     """Use the reference workflow's report shell, navigation and chart styling."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -195,7 +188,7 @@ def render(samples, settings, output):
         versions_path = root / 'versions.csv'
         versions = [('wf-virus-longread', settings.get('workflow_version', 'unknown'))]
         detected = settings.get('software_versions', {})
-        for tool in ('Nextflow', 'fastcat', 'bgzip', 'mini_align', 'minimap2', 'samtools',
+        for tool in ('Nextflow', 'fastcat', 'bgzip', 'minimap2', 'samtools',
                      'bcftools', 'NanoPlot', 'Flye', 'Clair3', 'bamCoverage', 'snpEff', 'SnpSift', 'Python', 'Java'):
             used = (tool not in {'Flye','Clair3','bamCoverage','snpEff','SnpSift','Java'} or
                     (tool == 'Flye' and not settings.get('reference_based_assembly')) or
@@ -217,14 +210,14 @@ def render(samples, settings, output):
         subtitle.add('Custom wf-virus-longread workflow maintained by klvsjeju. '
                      'Report components by Oxford Nanopore Technologies.')
         with report.add_section('Sample summary', 'Samples'):
-            html.p('Analysis summary for each selected sample. Missing inputs are listed separately.')
+            html.p('Read count is before length filtering. Read length statistics use retained reads. For de novo runs, Consensus sequences counts assembled contigs.')
             table([{'Barcode': row.get('metadata', {}).get('barcode') or '-', 'Alias': row['sample'],
-                    'Mode': row['mode'], 'Input read count': row['reads'].get('input_read_count', row['reads']['read_count']),
-                    'Retained read count': row['reads']['read_count'],
-                    'Reads below minimum length': row['reads'].get('excluded_short_reads', 0),
-                    'Median retained read length (bp)': row['reads']['median_length'],
-                    ('Contig count' if row['mode']=='denovo' else 'Consensus sequences'): row['assembly']['sequences'],
-                    'Total assembly / consensus length (bp)': row['assembly']['total_bases']}
+                    'Mode': row['mode'], 'Read count': row['reads'].get('input_read_count', row['reads']['read_count']),
+                    'Min read length (bp)': row['reads'].get('min_length'),
+                    'Max read length (bp)': row['reads'].get('max_length'),
+                    'Median read length (bp)': row['reads']['median_length'],
+                    'Consensus sequences': row['assembly']['sequences'],
+                    'Assembly/Consensus length (bp)': row['assembly']['total_bases']}
                    for row in samples])
             missing = settings.get('missing_samples', [])
             if missing:
@@ -237,8 +230,7 @@ def render(samples, settings, output):
                        'Use the dropdown menu to select a sample. Median lengths use histogram bins.')
                 if settings.get('effective_min_read_length', 0):
                     html.p(f"De novo minimum read length: {settings['effective_min_read_length']} bp. "
-                           'Fastcat histograms and retained read counts describe reads that passed the filter. '
-                           'Input counts and reads below the minimum length are listed separately. '
+                           'Fastcat histograms describe reads that passed the filter. '
                            'NanoPlot QC and Flye use only reads that meet the minimum length.')
                 histogram_dirs, names = [], []
                 for index, sample in enumerate(samples):
@@ -259,7 +251,7 @@ def render(samples, settings, output):
                     HistogramSummary(seq_summary=tuple(histogram_dirs), sample_names=tuple(names),
                                      alignment_stats=False)
                 else:
-                    html.p('No read histograms available. See the per-sample NanoPlot QC reports under Result files.')
+                    html.p('No read histograms available. See the per-sample NanoPlot QC reports in EPI2ME.')
         denovo = [row for row in samples if row['mode'] == 'denovo']
         reference = [row for row in samples if row['mode'] == 'reference']
         if denovo:
@@ -270,13 +262,25 @@ def render(samples, settings, output):
             with report.add_section('Variant calling', 'Variants'):
                 html.p('Statistics from bcftools stats on the QUAL/DP-filtered normalized Clair3 VCF '
                        '(<sample>_norm.vcf.gz), after the configured variant DP/QUAL selection and default REF <= ALT AD filter. Consensus DP/QUAL/AF selection is independent. Qualifying PASS and non-PASS records are included. '
-                       'Complementary substitutions are grouped, as in the reference workflow.')
-                table([dict({'Sample': row['sample']}, **row['variants']['counts'])
-                       for row in reference if row.get('variants')])
-                html.h3('Transitions and transversions')
-                table([{'Sample': row['sample'], 'Transitions': row['variants']['ts'],
-                        'Transversions': row['variants']['tv'], 'Ts/Tv': row['variants']['ts_tv']}
-                       for row in reference if row.get('variants')])
+                       'Each reference-to-alternative substitution is shown separately.')
+                counts_columns = ('records', 'SNPs', 'indels', 'MNPs',
+                                  'multiallelic SNP sites', 'multiallelic sites',
+                                  'no-ALTs', 'others')
+                variant_rows = [row for row in reference if row.get('variants')]
+                html.br()
+                html.b('Variant counts')
+                table([{'sample': row['sample'], **{
+                    column: row['variants']['counts'].get(f'number of {column}', '-')
+                    for column in counts_columns
+                }} for row in variant_rows])
+                html.br()
+                html.b('Transitions and transversions')
+                table([{'sample': row['sample'], 'ts': row['variants']['ts'],
+                        'tv': row['variants']['tv'], 'ts/tv': row['variants']['ts_tv']}
+                       for row in variant_rows])
+                html.br()
+                html.b('Base substitution types and indel lengths')
+                html.br()
                 per_sample(reference, variant_plots)
             with report.add_section('Consensus and masking', 'Consensus'):
                 per_sample(reference, consensus_table)
@@ -289,20 +293,5 @@ def render(samples, settings, output):
                    'Plots show mean depth in at most 500 bins per reference, for up to 20 longest references. '
                    'Total, forward and reverse read depths are shown. Depth files retain full resolution. ')
             per_sample(samples, coverage_plots)
-        with report.add_section('Basecalling and Clair3 models', 'Models'):
-            html.p('The basecalling model describes the existing reads. This workflow does not run basecalling.')
-            per_sample(samples, model_table)
-        with report.add_section('Result files', 'Files'):
-            per_sample(samples, file_links)
-            html.p('Open files through the EPI2ME Files tab if embedded report links are restricted.')
-        with report.add_section('Execution', 'Execution'):
-            table([{'Field': 'Run name', 'Value': settings.get('run_name', '-')},
-                   {'Field': 'Session ID', 'Value': settings.get('session_id', '-')}])
-            with html.ul():
-                for label, path in [('Nextflow execution report', 'execution/report.html'),
-                                    ('Execution timeline', 'execution/timeline.html'), ('Task trace', 'execution/trace.tsv')]:
-                    with html.li():
-                        html.a(label, href=path)
-            html.p('Execution reports are finalized when Nextflow exits.')
         apply_branding(report)
         report.write(str(output / 'wf-virus-longread-report.html'))

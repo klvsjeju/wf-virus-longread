@@ -55,7 +55,7 @@ nextflow run . -profile standard \
 nextflow run . -profile standard -params-file params.reference.example.json
 ```
 
-The default is **4 threads per task** and a **4 GB task memory request**. Total resource use depends on concurrent tasks and input data; these defaults are not a measured minimum for every dataset. The `local` profile disables Docker and requires the analysis tools and report dependencies to be installed separately.
+The default is **3 threads per task** and a **3 GB task memory request**. Total resource use depends on concurrent tasks and input data; these defaults are not a measured minimum for every dataset. The `local` profile disables Docker and requires the analysis tools and report dependencies to be installed separately.
 
 ## Input example
 
@@ -80,11 +80,10 @@ An optional `--sample_sheet` CSV maps barcode folders or alias folders to final 
 
 ```csv
 barcode,alias
-barcode01,VZV01
-barcode02,VZV02
+barcode01,Sample01
+barcode02,Sample02
 ```
 
-For this example, a folder named either `barcode01` or `VZV01` is assigned the final name `VZV01`. Supplying both folders for the same row is an error. Folders absent from the sheet are ignored with a warning; sheet rows without corresponding input are listed as missing in the report. Single-file and flat-folder inputs use their own naming rule rather than the sheet.
 
 Barcode values must start with `barcode` followed by at least two digits, all of the same length. Barcode and alias values must be unique; aliases must not start with `barcode`. Spaces in final names become underscores. Final names must start with a letter or digit and contain only letters, digits, `_`, `.` or `-`. The shared output names `execution`, `results.json` and `wf-virus-longread-report.html` are reserved, case-insensitively.
 
@@ -100,7 +99,7 @@ Reference mode selects a compatible Clair3 1.x checkpoint from the detected mode
 
 Fastcat concatenates sample reads, applies the de novo minimum-length filter, and collects input and retained-read statistics. Threaded bgzip compresses the resulting FASTQ. NanoPlot then generates QC from those retained reads.
 
-Input counts, retained counts and reads excluded by length are reported separately. In de novo mode, `min_read_length=1000` retains reads of at least 1,000 bp; `0` disables the filter. Reference-based analysis ignores this setting. If no reads survive, ingestion stops with guidance to lower the threshold.
+The Sample summary shows the input read count and the minimum, maximum and median lengths of retained reads. In de novo mode, `min_read_length=1000` retains reads of at least 1,000 bp; `0` disables the filter. Reference-based analysis ignores this setting. If no reads survive, ingestion stops with guidance to lower the threshold.
 
 ### 2a. De novo assembly
 
@@ -141,7 +140,7 @@ Names and coordinate consistency do not independently prove that a GFF without e
 
 Cache reuse requires matching reference sequence/ID hashes, GFF identity when provided, snpEff version and preparation policy. Stored resource hashes are checked before reuse. Incomplete or changed cache bundles cause an error instead of being silently overwritten. Raw legacy databases without workflow provenance are not auto-selected. Legacy `snpeff_config`, `snpeff_data`, `snpeff_db` remain CLI-only and must be supplied together, without `annotation_gff`; their reference identity is explicitly marked unverified.
 
-Annotation is optional and is not run in de novo mode. The annotated VCF and TSV remain under `<sample>/annot/`, with `annotation_provenance.json` recording database identity, validation, normalization, tool version and cache reuse. Provenance remains available as JSON under Result files. This mode builds from local FASTA+GFF and does not download annotations from an accession.
+Annotation is optional and is not run in de novo mode. The annotated VCF and TSV remain under `<sample>/annot/`, with `annotation_provenance.json` recording database identity, validation, normalization, tool version and cache reuse. The provenance JSON is available in the sample output folder. This mode builds from local FASTA+GFF and does not download annotations from an accession.
 
 ## Main options
 

@@ -49,11 +49,13 @@ class MetricsTests(unittest.TestCase):
     def test_input_and_retained_read_counts(self):
         with tempfile.TemporaryDirectory() as directory:
             stats = Path(directory)
-            (stats / 'per-file-stats.tsv').write_text('n_seqs\tr_record_ok\tr_too_short\n2\t4\t2\n0\t1\t1\n')
+            (stats / 'per-file-stats.tsv').write_text('n_seqs\tr_record_ok\tr_too_short\tmin_length\tmax_length\n1\t3\t2\t1201\t1201\n1\t1\t0\t1099\t1099\n0\t1\t1\t0\t99999\n')
             result = report.read_summary({'length': [[1000,1001,2]]}, {}, stats)
             self.assertEqual(result['input_read_count'], 5)
             self.assertEqual(result['read_count'], 2)
             self.assertEqual(result['excluded_short_reads'], 3)
+            self.assertEqual(result['min_length'], 1099)
+            self.assertEqual(result['max_length'], 1201)
 
     def test_bcftools_stats_and_annotation_limits(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -107,6 +109,26 @@ class MetricsTests(unittest.TestCase):
         self.assertTrue(all(glyph.line_color==labs_report.CHART_PRIMARY for glyph in glyphs))
 
     @unittest.skipUnless(importlib.util.find_spec('ezcharts'), 'Requires the wf-common container')
+    def test_variant_plots_axes_and_single_indel_range(self):
+        from unittest.mock import patch
+
+        from dominate import document
+        import labs_report
+
+        sample = {'variants': {'substitutions': {'C>T': 1, 'G>A': 3},
+                              'indels': [{'length': -2, 'count': 1}]}}
+        with document(), patch.object(labs_report, 'EZChart') as render:
+            labs_report.variant_plots(sample)
+        heatmap, histogram = [call.args[0] for call in render.call_args_list]
+        self.assertEqual((heatmap.xAxis.name, heatmap.yAxis.name),
+                         ('Alternative', 'Reference'))
+        self.assertFalse(heatmap.visualMap[0].show)
+        self.assertEqual(heatmap.series[0].itemStyle.borderWidth, 0.5)
+        self.assertEqual(histogram._fig.yaxis.axis_label, 'Count')
+        span = histogram._fig.x_range
+        self.assertEqual((span.start, span.end), (-4.5, 0.5))
+
+    @unittest.skipUnless(importlib.util.find_spec('ezcharts'), 'Requires the wf-common container')
     def test_labs_reference_render_and_all_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -120,12 +142,27 @@ class MetricsTests(unittest.TestCase):
             (stats / 'length.hist').write_text('100\t101\t2\n200\t201\t1\n')
             (stats / 'quality.hist').write_text('10\t10.1\t2\n40\t40.1\t1\n')
             sample = report.sample_summary('s', 'reference', meta, root, stats)
-            report.aggregate([sample], {'run_annotation': True, 'workflow_version': '0.3.3', 'reference_based_assembly': True, 'software_versions': {'Clair3':'1.2.0'}, 'containers': {'mapping':'private-image-marker'}}, root)
+            report.aggregate([sample], {'run_annotation': True, 'workflow_version': '0.3.3', 'reference_based_assembly': True, 'software_versions': {'Clair3':'1.2.0', 'mini_align':'Unversioned alignment wrapper'}, 'containers': {'mapping':'private-image-marker'}}, root)
             text = (root / 'wf-virus-longread-report.html').read_text()
-            for marker in ['Sample summary', 'Variant calling', 'Genome coverage', 'Variant annotations', 'model&lt;a&gt;', 'Software versions', 'Workflow parameters', 'ezcharts']:
+            for marker in ['Sample summary', 'Variant calling', 'Genome coverage', 'Variant annotations', 'Software versions', 'Workflow parameters', 'ezcharts']:
                 self.assertTrue(marker in text, marker)
+            headings = ['Variant counts', 'Transitions and transversions',
+                        'Base substitution types and indel lengths']
+            positions = [text.index(f'<b>{heading}</b>') for heading in headings]
+            self.assertEqual(positions, sorted(positions))
+            import re
+            for section, columns in [
+                (text[positions[0]:positions[1]], ['sample', 'records', 'SNPs', 'indels',
+                 'MNPs', 'multiallelic SNP sites', 'multiallelic sites', 'no-ALTs', 'others']),
+                (text[positions[1]:positions[2]], ['sample', 'ts', 'tv', 'ts/tv']),
+            ]:
+                headers = re.findall(r'<th(?: [^>]*)?>\s*([^<]+?)\s*</th>', section)
+                self.assertEqual(headers, columns)
             self.assertIn('1.2.0', text)
             self.assertNotIn('private-image-marker', text)
+            for removed in ('Basecalling and Clair3 models', 'Result files',
+                            'Nextflow execution report', 'Unversioned alignment wrapper'):
+                self.assertNotIn(removed, text)
             self.assertNotIn('Showing at most', text)
             self.assertNotIn('Annotated VCF records:', text)
             self.assertTrue('Custom wf-virus-longread workflow maintained by klvsjeju.' in text)

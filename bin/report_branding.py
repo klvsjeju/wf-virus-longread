@@ -35,29 +35,30 @@ def apply_branding(report):
         badges[0].children.clear()
         badges[0].add('Research only')
     css = '''
-    :root { --workflow-red: #C00000; --workflow-badge: #B00020; --workflow-ink: #042433; }
+    :root { --workflow-red: #C00000; --workflow-badge: #B00020; --workflow-control-border: #000; }
     header { background: #fff; border: 7px solid var(--workflow-red); }
-    header nav.fixed-top.bg-dark { background-color: #fff !important; border: 7px solid var(--workflow-red); border-bottom: 0; }
+    header nav.fixed-top.bg-dark { background-color: #C00000 !important; border: 7px solid var(--workflow-red); border-bottom: 0; }
     header nav .container { padding: 12px 24px !important; }
     .workflow-logo-link { display: inline-flex; align-items: center; }
-    .workflow-logo { display: block; width: 76px; height: 76px; background-image: url("ARTWORK");
-      background-repeat: no-repeat; background-size: 1534.06px 469.68px; background-position: -152px -91.2px; }
-    .labs-banner.bg-dark { background-color: #fff !important; margin-bottom: 0 !important;
-      padding: 34px 24px 48px !important; }
-    .labs-banner .report-title { color: #000 !important; border: 0 !important; }
-    .labs-banner h1 { color: #000; font-weight: 750; font-size: clamp(1.5rem, 3vw, 4.5rem); line-height: 1.15; margin: 12px 0 32px; }
+    .workflow-logo { display: block; width: 91.2px; height: 91.2px; background-image: url("ARTWORK");
+      background-repeat: no-repeat; background-size: 1840.87px 563.62px; background-position: -182.4px -109.44px;
+      clip-path: circle(39.6px at 45px 46.2px); }
+    .labs-banner.bg-dark { background-color: #C00000 !important; margin-bottom: 0 !important;
+      padding: 26px 24px 48px !important; }
+    .labs-banner .report-title { color: #fff !important; border: 0 !important; }
+    .labs-banner h1 { color: #fff; font-weight: 750; font-size: clamp(1.5rem, 3vw, 4.5rem); line-height: 1.15; margin: 12px 0 32px; }
     .labs-banner .report-title > p { display: none; }
     .labs-banner .badge { color: #fff !important; background-color: var(--workflow-badge) !important;
-      border: 2px solid var(--workflow-ink); border-radius: 9px !important;
+      border: 3px solid var(--workflow-control-border); border-radius: 9px !important;
       font-size: 15px !important; font-weight: 400; padding: 12px 22px !important; }
     .labs-banner .badge:nth-child(2) { background-color: #CD1C18 !important; }
     .labs-banner .badge:nth-child(3) { background-color: #DC1C13 !important; }
     header nav #dropdownMenuButton { background-color: var(--workflow-badge); color: #fff;
-      border: 2px solid var(--workflow-ink); border-radius: 9px; padding: 10px 18px; }
+      border: 3px solid var(--workflow-control-border); border-radius: 9px; padding: 10px 18px; }
     header nav #dropdownMenuButton:hover, header nav #dropdownMenuButton:focus { background-color: #95001d; }
     @media (max-width: 600px) {
       header nav .container { padding: 6px 12px !important; }
-      .labs-banner.bg-dark { padding: 24px 16px 30px !important; }
+      .labs-banner.bg-dark { padding: 16px 16px 30px !important; }
       .labs-banner .badge { padding: 8px 12px !important; font-size: 13px !important; }
     }
     '''.replace('ARTWORK', uri)

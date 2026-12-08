@@ -144,9 +144,10 @@ def annotations_summary(path, limit=None):
             count += 1
             if limit is None or len(preview) < limit:
                 preview.append(row)
-            for key, target in [('ANN[*].IMPACT', impacts), ('ANN[*].EFFECT', effects)]:
+            for key, legacy, target in [('Impact', 'ANN[*].IMPACT', impacts),
+                                        ('Type', 'ANN[*].EFFECT', effects)]:
                 # Count each unique value once per annotated VCF record.
-                target.update(set(row.get(key, '').split(';')) - {'', '.'})
+                target.update(set(row.get(key, row.get(legacy, '')).split(';')) - {'', '.'})
     return {'records': count, 'preview': preview, 'preview_limit': limit,
             'impacts': dict(impacts), 'effects': dict(effects)}
 

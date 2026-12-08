@@ -175,11 +175,14 @@ process SNPEFF_ANNOTATE {
  """
 }
 
-process SNPSIFT_TABLE {
- label 'snpsift'
+process ANNOTATION_WORKBOOK {
+ label 'wf_common'
  tag { sample }
+ publishDir { "${params.out_dir}/${sample}" }, mode: 'copy',
+   saveAs: { name -> name == 'result' ? null : name.replaceFirst(/^result\//, '') }
  input:
  tuple val(sample), path(source, stageAs: 'source_result/*'), path(annotated), path(annotation_provenance)
+ tuple path(annotation_data, stageAs: 'annotation_data'), val(db_id)
  output:
  tuple val(sample), path('result/*', type: 'any'), emit: results
  script:
@@ -188,25 +191,8 @@ process SNPSIFT_TABLE {
  mkdir -p result/annot
  cp '${annotation_provenance}' result/annot/annotation_provenance.json
  cp '${annotated}' 'result/annot/${sample}_annot.vcf'
- SnpSift extractFields -s ';' -e '.' 'result/annot/${sample}_annot.vcf' POS REF ALT \
-   'ANN[*].GENE' 'ANN[*].IMPACT' 'ANN[*].EFFECT' 'GEN[0].GT' 'GEN[0].DP' 'GEN[0].AF' 'ANN[*].HGVS_C' 'ANN[*].HGVS_P' | \
-   awk -v s='${sample}' 'BEGIN {OFS="\t"} NR==1 {sub(/^#/, ""); print "Sample",\$0; next} {print s,\$0}' > result/annot/var.tsv
- """
-}
-
-process ANNOTATION_WORKBOOK {
- label 'wf_common'
- tag { sample }
- publishDir { "${params.out_dir}/${sample}" }, mode: 'copy',
-   saveAs: { name -> name == 'result' ? null : name.replaceFirst(/^result\//, '') }
- input:
- tuple val(sample), path(source, stageAs: 'source_result/*')
- output:
- tuple val(sample), path('result/*', type: 'any'), emit: results
- script:
- """
- cp -aL --reflink=auto source_result result
- python3 '${projectDir}/bin/annotation_gene_names.py' --vcf 'result/annot/${sample}_annot.vcf' --tsv result/annot/var.tsv
+ python3 '${projectDir}/bin/annotation_gene_names.py' --vcf 'result/annot/${sample}_annot.vcf'
+ python3 '${projectDir}/bin/annotation_table.py' 'result/annot/${sample}_annot.vcf' '${annotation_data}/${db_id}/genes.gff' '${sample}' result/annot/var.tsv
  python3 '${projectDir}/bin/annotation_workbook.py' result/annot/var.tsv result/annot/var.xlsx
  """
 }
@@ -420,8 +406,8 @@ workflow {
      SNPEFF_ANNOTATE(REFERENCE_ANALYSIS.out.results.map { sample, result ->
        tuple(sample, result.find { it.name == 'varcalling' }.resolve("${sample}_norm.vcf.gz"))
      }, resources)
-     SNPSIFT_TABLE(REFERENCE_ANALYSIS.out.results.join(SNPEFF_ANNOTATE.out))
-     ANNOTATION_WORKBOOK(SNPSIFT_TABLE.out.results)
+     ANNOTATION_WORKBOOK(REFERENCE_ANALYSIS.out.results.join(SNPEFF_ANNOTATE.out),
+       resources.map { config, data, db_id, provenance -> tuple(data, db_id) })
      analysis_results = ANNOTATION_WORKBOOK.out.results.map { sample, result -> tuple(sample, result, file("${projectDir}/model_map.tsv"), file("${projectDir}/clair3_model_catalog.json")) }
    }
  } else {
@@ -440,8 +426,7 @@ workflow {
    version_jobs += [['clair3', params.container ?: params.images.clair3, ['Clair3']],
                     ['coverage', params.container ?: params.images.deeptools, ['bamCoverage']]]
    if (params.run_annotation) version_jobs += [
-     ['snpeff', params.container ?: params.images.snpeff, ['snpEff','Java']],
-     ['snpsift', params.container ?: params.images.snpsift, ['SnpSift']]]
+     ['snpeff', params.container ?: params.images.snpeff, ['snpEff','Java']]]
  } else {
    version_jobs += [['flye', params.images.wf_bacterial, ['Flye']]]
  }

@@ -170,7 +170,7 @@
           "format": "file-path",
           "help_text": "FASTA is reused automatically. Sequence IDs must match exactly, including accession versions."
         },
-        "snpeff_databased_folder": {
+        "snpeff_cache": {
           "type": "string",
           "title": "Annotation database folder",
           "description": "Optional writable folder for verified snpEff databases. Defaults to annotation_database inside the output folder.",

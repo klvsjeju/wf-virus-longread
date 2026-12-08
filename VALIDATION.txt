@@ -260,3 +260,8 @@ Variant calling table layout:
 HTML report section removal:
 - Removed Basecalling and Clair3 models, Result files, and Execution from the HTML report. Excluded mini_align from the Software versions table.
 - Nine report metrics and rendering tests passed in wf-common with EZCHARTS_DEBUG=1.
+
+Annotation TSV and Excel columns (2026-12-08):
+- Synthetic export tests verified column order, paired effects per ANN entry, AD formatting, repeat-region matching by contig and position, synonymous protein notation, and workbook row preservation. Five focused annotation tests passed.
+- Nextflow 23.04.2 reference annotation preview and git diff --check passed. Full local suite: 47 discovered, 42 passed, 4 skipped, and the existing snpeff_cache schema-name assertion failed. The preview compiled the workflow but did not execute the full analysis.
+- AD export now preserves the original comma-separated VCF value. All five focused annotation tests passed, including TSV and workbook generation.

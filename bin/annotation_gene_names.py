@@ -68,7 +68,9 @@ def normalize(path, kind):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--vcf', required=True, type=Path)
-    parser.add_argument('--tsv', required=True, type=Path)
+    parser.add_argument('--tsv', type=Path)
     args = parser.parse_args()
     for kind in ('vcf', 'tsv'):
-        print(f'{kind}: normalized {normalize(getattr(args, kind), kind)} ORF gene names')
+        path = getattr(args, kind)
+        if path is not None:
+            print(f'{kind}: normalized {normalize(path, kind)} ORF gene names')

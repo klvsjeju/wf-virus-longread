@@ -115,7 +115,7 @@ Bcftools normalizes the merged calls, then selects the two VCFs independently. `
 
 ### 3. Optional variant annotation
 
-When `run_annotation` is enabled, snpEff annotates the **QUAL/DP-filtered normalized VCF**, including qualifying non-PASS records. SnpSift extracts a TSV with positions, alleles, genes, effects, impacts, genotype, depth, allele fraction and HGVS fields. The workflow also writes `annot/var.xlsx` with SNPs, Indels and Other variants worksheets, preserving every TSV column and record. Simple single-base substitutions go to SNPs; sequence alleles of unequal length go to Indels; equal-length multi-base substitutions, symbolic alleles and other records go to Other variants. The original `var.tsv` is retained. ORF gene-name labels are displayed without the descriptive `_gene` suffix (e.g., `ORF3_gene` becomes `ORF3`) consistently in the published annotation VCF, TSV, workbook and report; gene IDs, source GFF and cached databases are unchanged.
+When `run_annotation` is enabled, snpEff annotates the **QUAL/DP-filtered normalized VCF**, including qualifying non-PASS records. The workflow exports one TSV row per snpEff annotation, with allele depths and amino-acid fields where the protein change can be split into a single position and two amino acids. R1–R5 labels are populated from overlapping repeat features in the selected database GFF. A missing GFF or unmatched region leaves the field blank. The workflow also writes `annot/var.xlsx` with SNPs, Indels and Other variants worksheets, preserving every TSV column and record. Simple single-base substitutions go to SNPs; sequence alleles of unequal length go to Indels; equal-length multi-base substitutions, symbolic alleles and other records go to Other variants. The original `var.tsv` is retained. ORF gene-name labels are displayed without the descriptive `_gene` suffix (e.g., `ORF3_gene` becomes `ORF3`) consistently in the published annotation VCF, TSV, workbook and report; gene IDs, source GFF and cached databases are unchanged.
 
 The alignment reference FASTA is reused automatically. In EPI2ME, choose:
 
@@ -161,7 +161,7 @@ EPI2ME groups the launch settings into Input options, Sample options, Advanced o
 | `variant_opts` | `--min-dp 30 --min-qual 10` | Independent norm.vcf.gz thresholds; 0 disables each. |
 | `consensus_opts` | `--min-dp 30 --min-qual 10 --min-af 0.5` | Independent norm.cons.vcf.gz thresholds plus optional bcftools consensus arguments. |
 | `mask_opts` | `--min-depth 0` | Combined mask depth threshold and samtools depth arguments. |
-| `run_annotation` | `false` | Enable snpEff and SnpSift in reference mode. |
+| `run_annotation` | `false` | Enable snpEff annotation and TSV/Excel export in reference mode. |
 | `annotation_gff` | Unset | Matching GFF3 for automatic DB construction. |
 | `snpeff_cache` | Automatic | Writable DB folder; defaults to `<out_dir>/annotation_database`. |
 | `threads` | `4` | Threads allocated per task. |

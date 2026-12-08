@@ -189,11 +189,11 @@ def render(samples, settings, output):
         versions = [('wf-virus-longread', settings.get('workflow_version', 'unknown'))]
         detected = settings.get('software_versions', {})
         for tool in ('Nextflow', 'fastcat', 'bgzip', 'minimap2', 'samtools',
-                     'bcftools', 'NanoPlot', 'Flye', 'Clair3', 'bamCoverage', 'snpEff', 'SnpSift', 'Python', 'Java'):
-            used = (tool not in {'Flye','Clair3','bamCoverage','snpEff','SnpSift','Java'} or
+                     'bcftools', 'NanoPlot', 'Flye', 'Clair3', 'bamCoverage', 'snpEff', 'Python', 'Java'):
+            used = (tool not in {'Flye','Clair3','bamCoverage','snpEff','Java'} or
                     (tool == 'Flye' and not settings.get('reference_based_assembly')) or
                     (tool in {'Clair3','bamCoverage'} and settings.get('reference_based_assembly')) or
-                    (tool in {'snpEff','SnpSift','Java'} and settings.get('run_annotation') and settings.get('reference_based_assembly')))
+                    (tool in {'snpEff','Java'} and settings.get('run_annotation') and settings.get('reference_based_assembly')))
             version = settings.get('nextflow_version','Not recorded') if tool == 'Nextflow' else detected.get(tool, 'Not detected' if used else 'Not used in this run')
             versions.append((tool, version))
         for package in ('ezcharts', 'pandas', 'bokeh'):

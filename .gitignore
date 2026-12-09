@@ -4,3 +4,4 @@ results/
 .nextflow*
 __pycache__/
 *.pyc
+VALIDATION.txt

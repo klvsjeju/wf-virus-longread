@@ -1,6 +1,6 @@
 {
   "fastq": "/mnt/d/chat/input/fastq",
-  "sample": "VZV01",
+  "sample": "sample01",
   "reference_based_assembly": true,
   "reference": "/mnt/d/chat/input/reference.fa",
   "out_dir": "/mnt/d/chat/results/run01",

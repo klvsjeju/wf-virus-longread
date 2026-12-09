@@ -11,6 +11,7 @@ for tool in "$@"; do
  NanoPlot) command=(NanoPlot --version);;
  bamCoverage) command=(bamCoverage --version);;
  Flye) command=(flye --version);;
+ Medaka) command=(medaka --version);;
  Clair3) command=(run_clair3.sh --version);;
  snpEff) command=(snpEff -version);;
  SnpSift) command=(SnpSift -version);;

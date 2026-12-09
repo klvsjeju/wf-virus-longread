@@ -1,65 +1,101 @@
 # wf-virus-longread
 
-Long-read viral genome analysis with reference-based variant calling, consensus generation, optional annotation, or de novo contig assembly.
+De novo assembly, reference-based alignment, variant calling and annotation of viral genomes from Oxford Nanopore long reads.
+
+## Contents
+
+- [Introduction](#introduction)
+- [Compute requirements](#compute-requirements)
+- [Install and run](#install-and-run)
+- [Input example](#input-example)
+- [Pipeline overview](#pipeline-overview)
+- [Input parameters](#input-parameters)
+- [Outputs](#outputs)
+- [Workflow report](#workflow-report)
+- [Troubleshooting](#troubleshooting)
+- [FAQs](#faqs)
+- [Technical details](#technical-details)
+- [Acknowledgements](#acknowledgements)
 
 ## Introduction
 
-`wf-virus-longread` processes existing Oxford Nanopore FASTQ reads in Nextflow and can be imported into EPI2ME Desktop. Choose the analysis mode that fits your input:
+`wf-virus-longread` analyses long-read FASTQ files from a viral sample. It is designed to run in [EPI2ME Desktop](https://labs.epi2me.io/installation/), so you can analyse sequencing results through a form and an interactive report, without using bioinformatics tools directly.
 
-- **De novo:** assemble reads with Flye and return contigs, assembly statistics and read-to-contig coverage.
-- **Reference-based:** align reads to a user-selected reference, call variants with Clair3, and generate a consensus with optional low-coverage masking.
-- **Optional reference annotation:** add snpEff variant effects and a tabular summary using a database that matches the reference.
+Choose **one** of two analysis modes:
 
-Both modes produce read QC, sample metadata and an interactive HTML report. De novo analysis stops at Flye contigs; the additional alignment measures coverage without polishing or changing those contigs. Basecalling itself is not performed.
+| Mode | Use it when | What you get |
+| --- | --- | --- |
+| **De novo** (default) | You have no reference genome, or you want to assemble the genome from the reads alone. | Assembled contigs polished with Medaka, assembly statistics and read coverage on the contigs. |
+| **Reference-based** | You have a reference genome (FASTA) for the virus. | Read alignment, variants (VCF), a consensus genome and coverage plots. |
+
 
 ![Overview of the wf-virus-longread analysis workflow](wf-virus-longread.png)
 
-The workflow was developed and tested with VZV inputs. Using another viral reference requires a suitable reference sequence and, when annotation is enabled, a matching snpEff database. See [VALIDATION.txt](VALIDATION.txt) for the tests performed and their scope.
 
-## Run the workflow
+## Compute requirements
 
-### EPI2ME Desktop
+- **Software:** [Docker](https://docs.docker.com/get-docker/) and [Nextflow](https://www.nextflow.io/) 23.04.2 or later. EPI2ME Desktop can install and manage both for you.
+- **Resources per task:** 3 CPUs (`threads`) and 4 GB memory by default. Medaka polishing requests 8 GB memory.
+- **Internet access:** needed the first time to download the public containers and, if they are not already in the container, the Clair3 or Medaka models. No custom image build is required.
+- **Platform:** Linux, or Windows with WSL2. Runs are executed locally.
 
-Import the repository into EPI2ME Desktop:
+## Install and run
 
-```text
-https://github.com/klvsjeju/wf-virus-longread
-```
+### Option A: EPI2ME Desktop (recommended)
 
-Select **Run locally**, choose a FASTQ file or folder, and configure the analysis:
+1. Open EPI2ME Desktop and import this workflow from its repository URL:
 
-1. Leave **Reference-based assembly** disabled for de novo contigs, or enable it and select an uncompressed reference FASTA.
-2. Optionally provide a sample sheet or sample name.
-3. Adjust the advanced options as needed. The minimum read length defaults to 1,000 bp for de novo analysis.
-4. To annotate reference variants, enable annotation and select a matching GFF3. An optional database folder can be selected for reuse.
-5. Start the analysis and inspect the report, files and logs in EPI2ME.
+   ```text
+   https://github.com/klvsjeju/wf-virus-longread
+   ```
 
-### Command line
+2. Select **Run locally** and choose your **FASTQ file or folder**.
+3. Choose the analysis mode:
+   - **De novo:** leave **Reference-based assembly** switched off.
+   - **Reference-based:** switch it on and select an uncompressed reference FASTA.
+4. *(Optional)* Give a **sample name**, or select a **sample sheet** for barcoded data.
+5. *(Optional)* To annotate variants, switch on **Run reference annotation** and select a GFF3 that matches the reference.
+6. *(Optional)* Review **Advanced options**. The defaults suit most runs.
+7. Start the run. When it finishes, open the **Reports** tab for the results and the **Files** tab for the output files.
 
-The workflow requires Nextflow **23.04.2 or later** and access to a Docker daemon for its standard profile. The configured public images are downloaded when they are not already cached; no custom image build is required.
+To update the workflow later, update it in EPI2ME Desktop and reopen the launch settings so new options appear.
 
-Run from this repository directory:
+### Option B: Command line
+
+Run from the repository directory:
 
 ```bash
-# De novo contigs; reads shorter than 1,000 bp are excluded by default.
+# De novo assembly
 nextflow run . -profile standard --fastq /path/to/reads --out_dir output
 
-# Reference-based variants and consensus, without annotation.
+# Reference-based variant calling and consensus
 nextflow run . -profile standard \
   --fastq /path/to/reads \
   --reference_based_assembly \
   --reference /path/to/reference.fa \
   --out_dir output
 
-# Alternatively, edit the example paths and use a parameter file.
+# Reference-based with variant annotation
+nextflow run . -profile standard \
+  --fastq /path/to/reads \
+  --reference_based_assembly \
+  --reference /path/to/reference.fa \
+  --run_annotation \
+  --annotation_gff /path/to/reference.gff3 \
+  --out_dir output
+```
+
+You can also store settings in a parameter file. Edit the paths in [params.denovo.example.json](params.denovo.example.json) or [params.reference.example.json](params.reference.example.json), then run:
+
+```bash
 nextflow run . -profile standard -params-file params.reference.example.json
 ```
 
-The default is **3 threads per task** and a **3 GB task memory request**. Total resource use depends on concurrent tasks and input data; these defaults are not a measured minimum for every dataset. The `local` profile disables Docker and requires the analysis tools and report dependencies to be installed separately.
+The `standard` profile uses Docker. The `local` profile disables Docker and requires every tool and report dependency to be installed separately.
 
 ## Input example
 
-The workflow accepts `.fastq` or `.fq` files, either uncompressed or gzip-compressed. It supports three input layouts:
+The workflow accepts `.fastq` or `.fq` files, uncompressed or gzip-compressed (`.gz`), in one of three layouts:
 
 ```text
 1. One file                 2. One sample folder       3. Multiple sample folders
@@ -72,11 +108,7 @@ reads.fastq.gz              sample_A/                  run/
                                                           └── reads_01.fastq.gz
 ```
 
-For a single file or flat folder, `--sample` sets the sample name. If it is empty, the workflow derives a name from the file or folder. For multiplex input, subfolder names identify samples, and `--sample` selects a matching sample rather than renaming every folder. Only one subdirectory level is supported; do not mix top-level FASTQ files with sample subfolders.
-
-### Sample sheets and names
-
-An optional `--sample_sheet` CSV maps barcode folders or alias folders to final sample names:
+### Sample sheet (optional)
 
 ```csv
 barcode,alias
@@ -84,182 +116,162 @@ barcode01,Sample01
 barcode02,Sample02
 ```
 
-
-Barcode values must start with `barcode` followed by at least two digits, all of the same length. Barcode and alias values must be unique; aliases must not start with `barcode`. Spaces in final names become underscores. Final names must start with a letter or digit and contain only letters, digits, `_`, `.` or `-`. The shared output names `execution`, `results.json` and `wf-virus-longread-report.html` are reserved, case-insensitively.
-
-### Basecalling model
-
-Leave the manual basecalling model unset for automatic detection from fastcat statistics. When needed, header fallback checks explicit model tags and versioned `RG:Z:` read-group metadata. A manual selection overrides detection; mixed detected models otherwise cause an error.
-
-Reference mode selects a compatible Clair3 1.x checkpoint from the detected model. It uses a matching preinstalled model when available, or downloads a supported model automatically. Downloading requires network access. Unsupported or unknown models require a correct manual selection or compatible custom checkpoint; the workflow does not guess an approximate match. De novo analysis can run without basecaller tags.
+- `barcode` values start with `barcode` followed by at least two digits, all of the same length (for example `barcode01`).
+- `barcode` and `alias` values must be unique, and an alias must not start with `barcode`.
+- Spaces in names become underscores. A name must start with a letter or digit and contain only letters, digits, `_`, `.` or `-`.
 
 ## Pipeline overview
 
-### 1. Prepare reads and generate QC
+### 1. Read preparation and quality control
 
-Fastcat concatenates sample reads, applies the de novo minimum-length filter, and collects input and retained-read statistics. Threaded bgzip compresses the resulting FASTQ. NanoPlot then generates QC from those retained reads.
-
-The Sample summary shows the input read count and the minimum, maximum and median lengths of retained reads. In de novo mode, `min_read_length=1000` retains reads of at least 1,000 bp; `0` disables the filter. Reference-based analysis ignores this setting. If no reads survive, ingestion stops with guidance to lower the threshold.
+[fastcat](https://github.com/epi2me-labs/fastcat) combines each sample's reads and records read statistics. In de novo mode it also removes reads shorter than `min_read_length` (default 1,000 bp). Reference-based mode does not filter by length. [NanoPlot](https://github.com/wdecoster/NanoPlot) then produces a read QC report.
 
 ### 2a. De novo assembly
 
-Flye runs with the fixed `--nano-hq` input mode and the selected genome size and additional arguments. The workflow returns a sample-prefixed contig FASTA and the Flye output directory.
+1. **Assembly:** [Flye](https://github.com/mikolmogorov/Flye) assembles the reads in `--nano-hq` mode. If you enter the estimated genome size (`flye_genome_size`), Flye uses it; otherwise Flye estimates the size itself.
+2. **Polishing:** [Medaka](https://github.com/nanoporetech/medaka) corrects small errors left by Flye, mostly in runs of the same base (homopolymers). The reads are aligned to the Flye contigs and Medaka's consensus model for the reads' basecalling model is applied. The unpolished draft is kept as `flye/assembly.fasta`. Switch this off with `polish_assembly`.
+3. **Coverage check:** reads are mapped back to the final contigs with [minimap2](https://github.com/lh3/minimap2) to measure total, forward and reverse depth. This step only reports coverage; it does not change the contigs.
 
-For report QC, the retained reads are mapped back to those contigs. Primary mapped alignments meeting `min_mapq` are used to calculate total, forward and reverse depth. This step adds coverage information without altering the assembly. No downstream Medaka or Clair3 polishing is performed.
+Polishing needs the basecalling model, which is read from the FASTQ headers or chosen in **Advanced options > Manual basecalling model** (`override_basecaller_cfg`). If it cannot be found, the run stops and asks you to choose the model or switch polishing off.
 
 ### 2b. Reference-based analysis
 
-The selected reference is indexed, reads are aligned using `mini_align`, and samtools removes unmapped, secondary, supplementary and low-MAPQ alignments. Clair3 performs ONT haploid-sensitive variant calling using the selected checkpoint.
+1. **Alignment:** reads are aligned to your reference with minimap2. [samtools](https://www.htslib.org/) removes unmapped, secondary, supplementary and low mapping-quality (below `min_mapq`) alignments.
+2. **Variant calling:** [Clair3](https://github.com/HKU-BAL/Clair3) calls variants in haploid-sensitive mode. Its model is chosen from the basecalling model recorded in the reads.
+3. **Variant filtering:** [bcftools](https://www.htslib.org/) normalises the calls and writes two separately filtered VCFs:
+   - `<sample>_norm.vcf.gz` is the **variant list** used in the report and for annotation. By default it keeps variants with depth ≥30 and quality ≥10.
+   - `<sample>_norm.cons.vcf.gz` is the **consensus set**. By default it keeps PASS variants with depth ≥30, quality ≥10 and allele frequency ≥0.5.
+4. **Consensus:** bcftools applies the consensus set to the reference. Positions below the masking depth can optionally be replaced with `N` (see `mask_opts`).
 
-Bcftools normalizes the merged calls, then selects the two VCFs independently. `variant_opts` controls `<sample>_norm.vcf.gz` (default DP >=30, QUAL >=10); report statistics and annotation use this VCF, including qualifying non-PASS records. `consensus_opts` controls `<sample>_norm.cons.vcf.gz` (default DP >=30, QUAL >=10, AF >=0.5, plus caller PASS). A threshold set to 0 disables that comparison, including its missing-value requirement. Setting both variant thresholds to 0 disables DP/QUAL selection; setting all three consensus thresholds to 0 disables DP/QUAL/AF selection. Both VCFs always require sample AD REF depth <= ALT depth, including equal counts; missing REF or ALT AD is excluded. Caller PASS is also required for consensus. The AD comparison is applied after multiallelic splitting, using the REF and the selected ALT counts rather than summing all ALT counts. Consensus does not inherit the variant VCF thresholds. Clair3 `min_coverage` remains a separate upstream caller setting; disabling downstream filters cannot restore calls absent from Clair3 output.
+See [Variant filtering rules](#variant-filtering-rules) for the exact behaviour.
 
-### 3. Optional variant annotation
+### 3. Variant annotation (optional, reference-based only)
 
-When `run_annotation` is enabled, snpEff annotates the **QUAL/DP-filtered normalized VCF**, including qualifying non-PASS records. The workflow exports one TSV row per snpEff annotation, with allele depths and amino-acid fields where the protein change can be split into a single position and two amino acids. R1–R5 labels are populated from overlapping repeat features in the selected database GFF. A missing GFF or unmatched region leaves the field blank. The workflow also writes `annot/var.xlsx` with SNPs, Indels and Other variants worksheets, preserving every TSV column and record. Simple single-base substitutions go to SNPs; sequence alleles of unequal length go to Indels; equal-length multi-base substitutions, symbolic alleles and other records go to Other variants. The original `var.tsv` is retained. ORF gene-name labels are displayed without the descriptive `_gene` suffix (e.g., `ORF3_gene` becomes `ORF3`) consistently in the published annotation VCF, TSV, workbook and report; gene IDs, source GFF and cached databases are unchanged.
+When `run_annotation` is on, [snpEff](https://pcingola.github.io/SnpEff/) annotates the variant list using your reference FASTA and GFF3. The database is built and checked automatically and can be reused in later runs. Results are written as an annotated VCF, a table (`var.tsv`) and an Excel workbook (`var.xlsx`) with separate SNP, indel and other-variant sheets. See [Annotation database](#annotation-database) for details.
 
-The alignment reference FASTA is reused automatically. In EPI2ME, choose:
+### 4. Report
 
-| Setting | Select or enter |
-| --- | --- |
-| `annotation_gff` | An uncompressed GFF3 for the selected reference. Required for a new DB; optional when a unique matching verified DB already exists. |
-| `snpeff_cache` | Optional writable annotation database folder. Defaults to `<out_dir>/annotation_database`. |
+All samples are summarised in one interactive HTML report. See [Workflow report](#workflow-report).
 
-The workflow creates the snpEff configuration, database ID and data folders automatically. A prepared copy is published under `annotation_database/prepared_db/`; cached databases use `wfvirus_<hash>` folders. To reuse a DB in a new analysis, select the same database folder and omit the GFF, or select the same GFF to identify the intended annotation version. Multiple matching GFF versions are not resolved by arbitrarily choosing the newest file.
+## Input parameters
 
-```bash
-nextflow run . -profile standard \
-  --fastq /path/to/reads --reference_based_assembly \
-  --reference /path/to/reference.fa --run_annotation \
-  --annotation_gff /path/to/reference.gff3 \
-  --snpeff_cache /path/to/annotation_database --out_dir output
-```
+In EPI2ME Desktop, these appear in the same groups as below. Options marked **[de novo]** or **[reference-based]** apply only to that mode.
 
-Sequence IDs are compared exactly, including accession version suffixes. For example, `AB097933.1` is not automatically renamed to `AB097933`. Coordinates, CDS strand/phase, feature IDs, Parent links and parent bounds are checked. Gene and transcript IDs/Parent links must be present; valid directly gene-parented CDS features receive generated transcript links, recorded in provenance. Embedded FASTA records, if supplied in GFF, are compared with the selected reference. The original inputs are not modified.
+### Input options
 
-Names and coordinate consistency do not independently prove that a GFF without embedded sequence originated from the same genome. GFF-only builds skip comparison against independently supplied CDS/protein FASTA (`-noCheckCds -noCheckProtein`); that limitation is recorded, not reported as a passed independent validation. The automatic mode uses the Standard genetic code and rejects a declared non-standard `transl_table`.
-
-Cache reuse requires matching reference sequence/ID hashes, GFF identity when provided, snpEff version and preparation policy. Stored resource hashes are checked before reuse. Incomplete or changed cache bundles cause an error instead of being silently overwritten. Raw legacy databases without workflow provenance are not auto-selected. Legacy `snpeff_config`, `snpeff_data`, `snpeff_db` remain CLI-only and must be supplied together, without `annotation_gff`; their reference identity is explicitly marked unverified.
-
-Annotation is optional and is not run in de novo mode. The annotated VCF and TSV remain under `<sample>/annot/`, with `annotation_provenance.json` recording database identity, validation, normalization, tool version and cache reuse. The provenance JSON is available in the sample output folder. This mode builds from local FASTA+GFF and does not download annotations from an accession.
-
-## Main options
-
-EPI2ME groups the launch settings into Input options, Sample options, Advanced option, Reference annotation and Miscellaneous option. Its Nextflow configuration area is supplied by Desktop.
-
-| Parameter | Default | Purpose |
+| Parameter | Default | Description |
 | --- | --- | --- |
-| `fastq` | Required | FASTQ file, flat folder or parent of sample folders. |
-| `sample_sheet` | Unset | Optional barcode-to-alias CSV for multiplex input. |
-| `sample` | Unset | Name a single input, or select a multiplex sample. |
-| `reference_based_assembly` | `false` | Enable reference analysis instead of de novo assembly. |
-| `reference` | Unset | User-provided reference FASTA; required in reference mode. |
-| `min_read_length` | `1000` | De novo minimum read length in bp; `0` disables filtering. |
-| `flye_genome_size` | `125000` | Estimated genome size in bp for Flye. |
-| `override_basecaller_cfg` | Unset | Manually identify the model used to basecall the existing reads. |
-| `min_mapq` | `20` | Minimum MAPQ for retained reference alignments and de novo coverage QC. |
-| `min_coverage` | `30` | Clair3 minimum coverage. |
-| `variant_opts` | `--min-dp 30 --min-qual 10` | Independent norm.vcf.gz thresholds; 0 disables each. |
-| `consensus_opts` | `--min-dp 30 --min-qual 10 --min-af 0.5` | Independent norm.cons.vcf.gz thresholds plus optional bcftools consensus arguments. |
-| `mask_opts` | `--min-depth 0` | Combined mask depth threshold and samtools depth arguments. |
-| `run_annotation` | `false` | Enable snpEff annotation and TSV/Excel export in reference mode. |
-| `annotation_gff` | Unset | Matching GFF3 for automatic DB construction. |
-| `snpeff_cache` | Automatic | Writable DB folder; defaults to `<out_dir>/annotation_database`. |
-| `threads` | `4` | Threads allocated per task. |
-| `out_dir` | Automatic | Output root; see the folder layout below. |
+| `fastq` | *required* | FASTQ file, folder of FASTQ files, or folder of sample subfolders. |
+| `reference_based_assembly` | `false` | Switch on for reference-based analysis; leave off for de novo assembly. |
+| `reference` | — | Uncompressed reference FASTA. Required in reference-based mode. |
+| `analyse_unclassified` | `false` | Also analyse the `unclassified` folder in a barcoded run. |
 
-### Manual additional options
+### Sample options
 
-Advanced fields identify applicable modes with `[de novo]` or `[reference-based]`. MAPQ applies to both: reference alignment/calling, or de novo coverage QC only.
-
-| Setting | Example | Effect |
+| Parameter | Default | Description |
 | --- | --- | --- |
-| `flye_opts` | `--meta --iterations 2 --asm-coverage 50` | Additional de novo Flye arguments. |
-| `variant_opts` | `--min-dp 30 --min-qual 10` | Thresholds for norm.vcf.gz only. |
-| `consensus_opts` | `--min-dp 30 --min-qual 10 --min-af 0.5` | Thresholds for norm.cons.vcf.gz only. |
-| `mask_opts` | `--min-depth 30 -q 15 -Q 20` | Mask positions below 30x after base/MAPQ selection. |
+| `sample_sheet` | — | CSV mapping `barcode` folders to `alias` sample names. |
+| `sample` | — | Name for a single-sample input. For a multi-sample folder, selects that one sample. |
 
-Use `--min-dp 0 --min-qual 0` to disable both variant thresholds. Use `--min-dp 0 --min-qual 0 --min-af 0` to disable all three consensus thresholds; caller PASS status is still required, and the default REF <= ALT AD rule remains active for both VCFs. AF uses fractions, so 0.5 means 50% inclusive. Empty fields use workflow defaults. Omitting a flag keeps its default; explicitly set it to 0 to disable it.
+### Advanced options
 
-Additional bcftools consensus arguments can follow the workflow flags, for example `--min-dp 30 --min-qual 10 --min-af 0.5 --mask-with N`. Extra include/exclude expressions further restrict sequence generation and do not alter either published VCF.
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `override_basecaller_cfg` | auto-detect | Basecalling model of the reads. Set it only if detection fails or is wrong. |
+| `min_mapq` | `20` | Minimum mapping quality. Reference-based: alignments used for calling and depth. De novo: coverage check only. |
+| `flye_genome_size` | — | **[de novo]** Optional estimated genome size in bp, for example `30000` for a 30 kb genome. Leave empty to let Flye estimate it. Required when `flye_opts` includes `--asm-coverage`. |
+| `min_read_length` | `1000` | **[de novo]** Remove reads shorter than this (bp); `0` keeps all reads. |
+| `flye_opts` | — | **[de novo]** Extra Flye arguments, for example `--meta --iterations 2`. `--asm-coverage` also needs `flye_genome_size`. |
+| `polish_assembly` | `true` | **[de novo]** Polish the Flye contigs with Medaka. Needs the basecalling model. |
+| `min_coverage` | `30` | **[reference-based]** Minimum depth for Clair3 to call a variant. |
+| `variant_opts` | `--min-dp 30 --min-qual 10` | **[reference-based]** Filters for the variant list (`norm.vcf.gz`). |
+| `consensus_opts` | `--min-dp 30 --min-qual 10 --min-af 0.5` | **[reference-based]** Filters for the consensus set (`norm.cons.vcf.gz`), plus optional `bcftools consensus` arguments. |
+| `mask_opts` | `--min-depth 0` | **[reference-based]** Mask consensus positions below this depth with `N`. `0` disables masking. Example: `--min-depth 30 -q 15 -Q 20`. |
 
-The previous standalone `min_variant_qual`, `min_variant_depth`, `min_variant_af`, `mask_depth` and `mask_depth_opts` controls are replaced by these option strings. Update saved parameter files accordingly. `mask_opts` combines the old masking controls: `--min-depth` is interpreted by the workflow, while remaining options go to samtools depth. `-q` is base quality and `-Q` is MAPQ; defaults retain `-aa -J`. Region restrictions leave positions outside the selected region untreated by the mask. Depth options cannot restore reads removed during alignment.
+### Reference annotation
 
-## Output folder layout
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `run_annotation` | `false` | Annotate variants with snpEff (reference-based only). |
+| `annotation_gff` | — | Uncompressed GFF3 for the **same** reference FASTA. Needed the first time; optional when reusing a database. |
+| `snpeff_cache` | `<out_dir>/annotation_database` | Folder in which annotation databases are stored and reused. |
 
-All per-sample results are grouped directly under `<out_dir>/<sample>/`:
+### Miscellaneous options
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `threads` | `3` | CPUs per task. |
+| `out_dir` | `analysis_result` | Output folder. If unset, results go to `analysis_result` inside the input folder, or beside a single input file. |
+
+## Outputs
+
+Results are grouped by sample. Only the folders relevant to the selected mode are created.
 
 ```text
 <out_dir>/
-├── <sample>/
-│   ├── alignment/             # Reference BAM/index and total/fwd/rev depth
-│   ├── varcalling/                # Reference VCFs, consensus, optional mask and statistics
-│   ├── annot/                 # Optional reference annotation
-│   ├── model_selection.json   # Reference Clair3 model provenance
-│   ├── <sample>.contigs.fasta  # De novo contigs
-│   ├── flye/                  # De novo assembly outputs
-│   ├── coverage/              # De novo total/fwd/rev depth against contigs
-│   ├── qc/NanoPlot/
-│   └── metadata/
-│       ├── basecaller.json
-│       └── fastcat_stats/
-├── annotation_database/      # Automatic snpEff DB cache and prepared resources
-├── wf-virus-longread-report.html
-├── results.json
-└── execution/
+├── wf-virus-longread-report.html   # Interactive report for all samples
+├── results.json                    # Structured results and run settings
+├── execution/                      # Nextflow report, timeline and trace
+├── annotation_database/            # snpEff databases (annotation only)
+└── <sample>/
+    ├── qc/NanoPlot/                # Read QC report
+    ├── metadata/                   # Basecaller info and read statistics
+    ├── <sample>.contigs.fasta      # [de novo] Final (polished) contigs
+    ├── flye/                       # [de novo] Flye output, incl. unpolished draft
+    ├── coverage/                   # [de novo] Depth on contigs
+    ├── alignment/                  # [reference-based] BAM and depth
+    ├── varcalling/                 # [reference-based] VCFs, consensus, mask
+    ├── annot/                      # [annotation] Annotated VCF, TSV, Excel
+    └── model_selection.json        # [reference-based] Clair3 model used
 ```
-
-Only folders relevant to the selected mode are created. If `out_dir` is unset, the workflow writes to `analysis_result` inside the selected input directory, or beside a single input FASTQ file. EPI2ME folder outputs are registered in [output_definition.json](output_definition.json) for its native folder handling.
-
-### Reference VCFs and consensus
-
-| File | Contents / use |
-| --- | --- |
-| `<sample>_merge_output.vcf.gz` | Merged Clair3 calls retained for provenance. |
-| `<sample>_norm.vcf.gz` | QUAL/DP-filtered normalized calls, including qualifying non-PASS records; used for report statistics and annotation. |
-| `<sample>_norm.cons.vcf.gz` | Independent consensus selection with DP >=30, QUAL >=10, AF >=0.5 and caller PASS by default. |
-| `<sample>_annot.vcf` | Optional snpEff-annotated normalized calls, stored in `annot/`. |
-| `<sample>_consensus.fa` | Reference-guided consensus. |
-
-VCF indexes use the matching filename prefix. Pileup/full-alignment intermediate VCFs and their indexes are omitted from published results. A single-reference consensus header is `><sample>`; additional records use `><sample>|contig2`, `><sample>|contig3`, etc. to preserve unique identifiers.
-
-## Results and report
-
-The report uses EPI2ME Labs components with sample dropdowns, searchable tables and interactive plots. Sections depend on the analysis:
-
-| Report section | When shown | Contents |
-| --- | --- | --- |
-| Sample summary | Always | Sample names, input/retained counts, excluded short reads and sequence totals; missing inputs are listed separately. |
-| Read summary | Usable read statistics exist | Read quality, length and base yield from fastcat histograms. |
-| Assembly summary statistics | De novo | Contig length, coverage, circular/repeat status and multiplicity. |
-| Variant calling | Reference-based | Counts from the full normalized VCF, Ts/Tv, substitution heatmap and indel length histogram. |
-| Genome coverage | Both modes | Total/fwd/rev depth plots and coverage statistics, including 30x/50x percentages. |
-| Consensus and masking | Reference-based | Consensus totals and mask links. |
-| Variant annotations | Annotation enabled | Complete annotation table, with all rows and columns. |
-| Models, files and execution | Common | Model provenance, result links, runtime information and container settings. |
-
-Coverage statistics use all assessed positions; plots summarize at most 500 bins per reference/contig and display the 20 longest sequences. Full depth files remain available. Missing coverage produces an explanatory message. The annotation section shows the complete searchable/paginated table, without the previous 500-row limit or impact/effect/provenance summaries. Software versions includes tools queried in the configured analysis containers; unused tools are marked as not used, and unsuccessful version detection is stated explicitly. Container environment/image tables are omitted from the HTML report.
-
-EPI2ME Desktop provides the following tabs:
-
-| Tab | Contents |
-| --- | --- |
-| Details | Run status and launch settings. |
-| Reports | Workflow HTML report, with separate NanoPlot and Nextflow reports where available. |
-| Files | Sample outputs and folders described in the output definition. |
-| Logs | Workflow and process logs; the task trace is also in `execution/trace.tsv`. |
-
-Keep the output directory structure intact when moving results so relative report links continue to work. If the embedded viewer restricts file links, use the Files tab. The aggregate report waits for analysis and QC; a failed process can prevent its generation.
 
 ## Troubleshooting
 
-- **A new option is missing in EPI2ME:** update the installed workflow, including its schema and scripts, then reopen the launch settings. The displayed version alone does not distinguish commits that share version `0.3.3`.
-- **No reads remain after length filtering:** lower `min_read_length` or set it to `0` for de novo analysis.
-- **The basecaller is unknown:** inspect the FASTQ header and `<sample>/metadata/basecaller.json`, or select the model that was actually used.
-- **Clair3 model preparation fails:** check model support and network access, or supply compatible custom CLI checkpoints. No approximate automatic model fallback is used.
-- **Annotation DB preparation fails:** check exact FASTA/GFF IDs (including versions), GFF coordinates, CDS phase and Parent links. Provide the intended GFF when no unique verified cache exists. Inspect the task log and `snpeff_build_failed.log` for build failures.
+- **A new option does not appear in EPI2ME:** update the workflow and reopen the launch settings. Different commits can share the same version number (`0.3.3`), so the displayed version alone does not confirm an update.
+- **"No reads meet min_read_length":** lower `min_read_length`, or set it to `0`.
+- **The basecalling model is unknown or wrong:** check `<sample>/metadata/basecaller.json`, then choose the model actually used in **Advanced options > Manual basecalling model** (`--override_basecaller_cfg`). In de novo mode you can instead switch off **Advanced options > [de novo] Polish assembly with Medaka** (`--polish_assembly false`) to keep the unpolished Flye contigs.
+- **Medaka polishing fails:** check that the basecalling model is one Medaka supports, and that Medaka can download its model on the first run if the container does not already include it. To continue without polishing, switch off **Advanced options > [de novo] Polish assembly with Medaka** (`--polish_assembly false`).
+- **Clair3 model preparation fails:** check network access and that the model is supported. The workflow does not fall back to an approximate model.
+- **Annotation database preparation fails:** check that sequence IDs in the FASTA and GFF3 match exactly, including version suffixes (`AB097933.1` ≠ `AB097933`). Also check GFF3 coordinates, CDS phase and `Parent` links. See the task log and `snpeff_build_failed.log`.
+- **The report is missing:** the report is built after all other steps, so a failed step prevents it. Check the **Logs** tab for the failed process.
 
-The shared input handling and report structure were adapted with reference to [wf-bacterial-genomes](https://github.com/epi2me-labs/wf-bacterial-genomes). This viral workflow uses Clair3 and snpEff and does not include the bacterial workflow's MLST, AMR, species identification or plasmid analyses. Implementation and execution checks are recorded in [VALIDATION.txt](VALIDATION.txt).
+## FAQs
 
-### Report header styling
+**Which mode should I use?**
+Use reference-based mode when a close reference genome exists and you want variants and a consensus. Use de novo mode to assemble without a reference, or when your sample may differ strongly from available references.
 
-`bin/report_branding.py` controls the white/red header, badge colors and custom bird-logo link to this GitHub repository. The unmodified reference artwork is stored in `bin/report_assets/header-reference.png`; the logo viewport is embedded in the final HTML, so no external artwork is needed when sharing a report. Date and workflow version are generated dynamically. To deploy this design, include the branding helper and its asset directory as well as `bin/labs_report.py`.
+**Which viruses can I analyse?**
+Any virus sequenced with long reads. For de novo assembly, you can optionally enter the expected genome size. For reference-based analysis, provide a reference FASTA for the virus, plus a matching GFF3 if you want annotation.
+
+**How is the basecalling model detected?**
+It is read from the FASTQ headers (model tags or `RG:Z:` read-group information). In reference-based mode it selects the matching Clair3 model, which is downloaded if not already present. In de novo mode it selects the Medaka polishing model. If reads from different models are mixed, the run stops and asks you to set `override_basecaller_cfg`. De novo mode needs the model only when polishing is on.
+
+**Why are there two variant VCFs?**
+The variant list (`norm.vcf.gz`) shows all reasonably supported variants, including minor ones. The consensus set (`norm.cons.vcf.gz`) is stricter, because those variants change the consensus sequence. Each has its own filter settings.
+
+**How do I reuse an annotation database?**
+Select the same `snpeff_cache` folder in a later run. You can omit the GFF3 when exactly one verified database matches the reference.
+
+## Technical details
+
+### Variant filtering rules
+
+- `variant_opts` and `consensus_opts` are independent: changing one does not affect the other.
+- Supported flags are `--min-dp` (sample depth), `--min-qual` (QUAL) and, for consensus only, `--min-af` (allele frequency as a fraction, so `0.5` means ≥50%). All thresholds are inclusive.
+- Setting a flag to `0` disables that check. Omitting a flag keeps its default; leaving the field empty uses all defaults.
+  - Disable all variant-list thresholds: `--min-dp 0 --min-qual 0`
+  - Disable all consensus thresholds: `--min-dp 0 --min-qual 0 --min-af 0`
+- Both VCFs always require **REF read depth ≤ ALT read depth** (sample `AD`), including ties. Records with missing REF or ALT `AD` are excluded. After multiallelic splitting, the REF count is compared with the selected ALT count, not the sum of all ALTs.
+- The variant list includes qualifying non-PASS records. The consensus set additionally requires Clair3 PASS, even when all thresholds are `0`.
+- Extra `bcftools consensus` arguments can follow the flags in `consensus_opts`, for example `--min-dp 30 --min-qual 10 --min-af 0.5 --mask-with N`. Extra include/exclude expressions restrict only the consensus sequence, not the published VCFs.
+- `min_coverage` is a separate Clair3 setting. Relaxing downstream filters cannot restore variants that Clair3 did not call.
+
+### Consensus masking
+
+`mask_opts` combines the masking depth with [samtools depth](https://www.htslib.org/doc/samtools-depth.html) options. The workflow interprets `--min-depth`; the remaining options are passed to samtools depth, where `-q` is minimum base quality and `-Q` minimum mapping quality. The defaults keep `-aa -J`. Positions outside a region restriction are not masked. Masking cannot restore reads removed during alignment.
+
+The older `min_variant_qual`, `min_variant_depth`, `min_variant_af`, `mask_depth` and `mask_depth_opts` parameters have been replaced by `variant_opts`, `consensus_opts` and `mask_opts`. Update saved parameter files accordingly.
+
+## Acknowledgements
+
+This workflow structure was adapted from EPI2ME's [wf-bacterial-genomes](https://github.com/epi2me-labs/wf-bacterial-genomes). 

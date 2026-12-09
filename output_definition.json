@@ -35,7 +35,7 @@
     "contigs": {
       "filepath": "{{ alias }}/{{ alias }}.contigs.fasta",
       "title": "De novo contigs FASTA",
-      "description": "De novo contigs FASTA",
+      "description": "De novo contigs, polished with Medaka unless polishing is switched off. The unpolished Flye draft is flye/assembly.fasta.",
       "mime-type": "text/plain",
       "optional": true,
       "type": "per-sample"

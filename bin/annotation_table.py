@@ -5,8 +5,14 @@ from pathlib import Path
 import re
 from urllib.parse import unquote
 
-COLUMNS = ('Sample', 'POS', 'REF', 'ALT', 'Impact', 'Type', 'ORF', 'R region',
+REPEAT_COLUMN = 'Repeat region'
+COLUMNS = ('Sample', 'POS', 'REF', 'ALT', 'Impact', 'Type', 'Gene', REPEAT_COLUMN,
            'Protein Location', 'REF AA', 'ALT AA', 'GT', 'DP', 'AD', 'AF')
+# Sequence Ontology repeat feature types recognised in the GFF3.
+REPEAT_TYPES = {'repeat_region', 'tandem_repeat', 'inverted_repeat', 'direct_repeat',
+                'terminal_inverted_repeat', 'long_terminal_repeat'}
+# Attributes tried in order to label a repeat; coordinates are the fallback.
+LABEL_KEYS = ('name', 'rpt_family', 'note', 'id')
 AA = r'(?:[A-Z][a-z]{2}|\*)'
 PROTEIN = re.compile(rf'({AA})([1-9]\d*)({AA}|=)')
 
@@ -24,7 +30,21 @@ def protein_fields(value):
     return position, ref, ref if alt == '=' else alt
 
 
+def repeat_label(feature_type, start, end, attributes):
+    """Return the most descriptive label available for a repeat feature."""
+    values = {}
+    for key, _, value in (item.partition('=') for item in attributes.split(';')):
+        value = unquote(value).strip()
+        if value:
+            values.setdefault(key.strip().lower(), value)
+    for key in LABEL_KEYS:
+        if key in values:
+            return values[key]
+    return f'{feature_type}:{start}-{end}'
+
+
 def repeat_regions(path):
+    """Map each sequence ID to its repeat features; empty when the GFF3 has none."""
     regions = {}
     if not path.is_file():
         return regions
@@ -35,14 +55,11 @@ def repeat_regions(path):
             if line.startswith('#'):
                 continue
             fields = line.rstrip('\r\n').split('\t')
-            if len(fields) != 9 or fields[2] not in ('repeat_region', 'tandem_repeat'):
+            if len(fields) != 9 or fields[2] not in REPEAT_TYPES:
                 continue
-            for key, _, value in (item.partition('=') for item in fields[8].split(';')):
-                if key.lower() in ('rpt_family', 'name', 'id', 'note'):
-                    names = re.findall(r'(?<![\w])R[1-5](?![\w])', unquote(value))
-                    for name in names:
-                        regions.setdefault(fields[0], set()).add(
-                            (int(fields[3]), int(fields[4]), name))
+            start, end = int(fields[3]), int(fields[4])
+            regions.setdefault(fields[0], set()).add(
+                (start, end, repeat_label(fields[2], start, end, fields[8])))
     return regions
 
 
@@ -61,9 +78,11 @@ def variant_span(pos, ref, alt):
 
 def write_table(vcf, gff, sample, output):
     repeats = repeat_regions(gff)
+    # The repeat column is included only when the GFF3 defines repeat features.
+    columns = COLUMNS if repeats else tuple(c for c in COLUMNS if c != REPEAT_COLUMN)
     with vcf.open() as source, output.open('w', newline='') as dest:
         writer = csv.writer(dest, delimiter='\t', lineterminator='\n')
-        writer.writerow(COLUMNS)
+        writer.writerow(columns)
         for line in source:
             if line.startswith('#'):
                 continue
@@ -78,10 +97,13 @@ def write_table(vcf, gff, sample, output):
                 fields = [unquote(field) for field in annotation.split('|')]
                 fields.extend([''] * max(0, 11 - len(fields)))
                 location, ref_aa, alt_aa = protein_fields(fields[10])
-                writer.writerow([sample, pos, ref, alt, fields[2], fields[1],
-                                 fields[3], region, location, ref_aa, alt_aa,
-                                 data.get('GT', '.'), data.get('DP', '.'),
-                                 data.get('AD', '.'), data.get('AF', '.')])
+                row = [sample, pos, ref, alt, fields[2], fields[1],
+                       fields[3], region, location, ref_aa, alt_aa,
+                       data.get('GT', '.'), data.get('DP', '.'),
+                       data.get('AD', '.'), data.get('AF', '.')]
+                if not repeats:
+                    del row[COLUMNS.index(REPEAT_COLUMN)]
+                writer.writerow(row)
 
 
 if __name__ == '__main__':

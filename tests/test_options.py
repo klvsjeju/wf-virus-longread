@@ -34,3 +34,23 @@ class OptionsTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class GenomeSizeDefaultTests(unittest.TestCase):
+    """Genome size must stay optional so the workflow is not tied to one virus."""
+
+    root = Path(__file__).resolve().parents[1]
+
+    def test_schema_and_config_leave_genome_size_unset(self):
+        import json
+        import re
+        fields = json.loads((self.root / 'nextflow_schema.json').read_text())['definitions']['advanced']['properties']
+        self.assertNotIn('default', fields['flye_genome_size'])
+        self.assertEqual(fields['flye_genome_size']['minimum'], 1)
+        config = (self.root / 'nextflow.config').read_text()
+        self.assertRegex(config, re.compile(r'^\s*flye_genome_size\s*=\s*null\s*$', re.M))
+
+    def test_flye_command_adds_genome_size_only_when_set(self):
+        script = (self.root / 'main.nf').read_text()
+        self.assertIn('def genome_size = params.flye_genome_size ? "--genome-size ${params.flye_genome_size}" : \'\'', script)
+        self.assertNotIn('--genome-size ${params.flye_genome_size} --threads', script)

@@ -200,16 +200,38 @@ process ANNOTATION_WORKBOOK {
 process DE_NOVO_CONTIGS {
  label 'wf_bacterial'
  tag { sample }
- publishDir { "${params.out_dir}/${sample}" }, mode: 'copy'
+ // With polishing, MEDAKA_POLISH publishes <sample>.contigs.fasta; the Flye draft stays in flye/.
+ publishDir { "${params.out_dir}/${sample}" }, mode: 'copy',
+   saveAs: { name -> params.polish_assembly && name.endsWith('.contigs.fasta') ? null : name }
  input:
  tuple val(sample), path(reads), path(metadata)
  output:
  tuple val(sample), path("${sample}.contigs.fasta"), path('flye')
  script:
+ def genome_size = params.flye_genome_size ? "--genome-size ${params.flye_genome_size}" : ''
  """
- python3 '${projectDir}/bin/run_options.py' flye '${(params.flye_opts ?: '').toString().bytes.encodeBase64().toString()}' -- flye --nano-hq '${reads}' --genome-size ${params.flye_genome_size} --threads ${task.cpus} --out-dir flye
+ python3 '${projectDir}/bin/run_options.py' flye '${(params.flye_opts ?: '').toString().bytes.encodeBase64().toString()}' -- flye --nano-hq '${reads}' ${genome_size} --threads ${task.cpus} --out-dir flye
  test -s flye/assembly.fasta
  cp flye/assembly.fasta '${sample}.contigs.fasta'
+ """
+}
+
+process MEDAKA_POLISH {
+ label 'medaka'
+ tag { sample }
+ memory '8 GB'
+ publishDir { "${params.out_dir}/${sample}" }, mode: 'copy'
+ input:
+ tuple val(sample), path(reads), path(draft, stageAs: 'draft.fasta'), val(basecaller)
+ output:
+ tuple val(sample), path("${sample}.contigs.fasta")
+ script:
+ // The standard consensus model for the basecaller; bacterial methylation models are not used for viruses.
+ """
+ mini_align -i '${reads}' -r draft.fasta -P -m -p calls_to_draft -t ${task.cpus}
+ medaka inference calls_to_draft.bam consensus_probs.hdf --threads ${task.cpus} --model '${basecaller}:consensus'
+ medaka sequence --threads ${task.cpus} consensus_probs.hdf draft.fasta '${sample}.contigs.fasta'
+ test -s '${sample}.contigs.fasta'
  """
 }
 
@@ -284,6 +306,7 @@ process WORKFLOW_REPORT {
    min_read_length: params.min_read_length,
    effective_min_read_length: params.reference_based_assembly ? 0 : params.min_read_length,
    flye_read_type: 'nano-hq', flye_genome_size: params.flye_genome_size,
+   polish_assembly: params.reference_based_assembly ? false : params.polish_assembly,
    override_basecaller_cfg: params.override_basecaller_cfg,
    container_override: params.container, containers: params.images, threads: params.threads]
  def summary_files = summaries instanceof List ? summaries : [summaries]
@@ -297,10 +320,14 @@ workflow {
  if (params.help) { log.info 'See README.md. Required: --fastq. Default mode: de novo contigs only.'; return }
  if (!params.fastq) error 'Select --fastq (FASTQ file or directory)'
  if (!params.out_dir) error 'Unable to resolve output directory; specify --out_dir'
- ['threads','flye_genome_size','min_mapq','min_coverage','min_read_length'].each { k ->
+ ['threads','min_mapq','min_coverage','min_read_length'].each { k ->
    if (!(params[k].toString() ==~ /[0-9]+/)) error "--${k} must be an integer"
  }
- if ((params.threads as int) < 1 || (params.flye_genome_size as int) < 1) error 'threads and genome size must be positive'
+ if ((params.threads as int) < 1) error 'threads must be positive'
+ // Genome size is optional; Flye estimates it when unset.
+ if (params.flye_genome_size != null && params.flye_genome_size.toString() != '') {
+   if (!(params.flye_genome_size.toString() ==~ /[0-9]+/) || (params.flye_genome_size as long) < 1) error '--flye_genome_size must be a positive integer, or left unset'
+ }
  if (params.override_basecaller_cfg && !(params.override_basecaller_cfg ==~ /[A-Za-z0-9_.@+-]+/)) error 'Invalid basecaller name'
  def root = file(params.fastq, checkIfExists: true)
  def isFq = { p -> p.isFile() && (p.name ==~ /.*\.(fastq|fq)(\.gz)?/) }
@@ -412,8 +439,21 @@ workflow {
    }
  } else {
    DE_NOVO_CONTIGS(INGEST.out.reads)
-   DE_NOVO_COVERAGE(INGEST.out.reads.join(DE_NOVO_CONTIGS.out))
-   analysis_results = DE_NOVO_CONTIGS.out.join(DE_NOVO_COVERAGE.out)
+   def assemblies = DE_NOVO_CONTIGS.out
+   if (params.polish_assembly) {
+     def polish_inputs = INGEST.out.reads.join(DE_NOVO_CONTIGS.out).map { sample, reads, metadata, draft, flye ->
+       def basecaller = new groovy.json.JsonSlurper().parseText(metadata.text).selected
+       if (!basecaller) error "Medaka polishing of sample ${sample} needs the basecalling model, but none was found in the FASTQ headers. Choose the model used in Advanced options > Manual basecalling model (--override_basecaller_cfg), or switch off Advanced options > [de novo] Polish assembly with Medaka (--polish_assembly false) to keep the unpolished Flye contigs."
+       if (!(basecaller ==~ /[A-Za-z0-9_.@+-]+/)) error 'Invalid basecaller name in FASTQ metadata'
+       tuple(sample, reads, draft, basecaller)
+     }
+     MEDAKA_POLISH(polish_inputs)
+     // Downstream coverage and the report use the polished contigs.
+     assemblies = DE_NOVO_CONTIGS.out.join(MEDAKA_POLISH.out)
+       .map { sample, draft, flye, polished -> tuple(sample, polished, flye) }
+   }
+   DE_NOVO_COVERAGE(INGEST.out.reads.join(assemblies))
+   analysis_results = assemblies.join(DE_NOVO_COVERAGE.out)
  }
  metadata_results = INGEST.out.reads.map { sample, reads, metadata -> tuple(sample, metadata) }
  SAMPLE_SUMMARY(metadata_results.join(QC.out).join(analysis_results).join(INGEST.out.stats)
@@ -429,6 +469,7 @@ workflow {
      ['snpeff', params.container ?: params.images.snpeff, ['snpEff','Java']]]
  } else {
    version_jobs += [['flye', params.images.wf_bacterial, ['Flye']]]
+   if (params.polish_assembly) version_jobs += [['medaka', params.container ?: params.images.medaka, ['Medaka']]]
  }
  TOOL_VERSIONS(Channel.fromList(version_jobs))
  WORKFLOW_REPORT(SAMPLE_SUMMARY.out.toList(), missing_samples, sample_details, TOOL_VERSIONS.out.toList())

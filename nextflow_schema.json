@@ -107,7 +107,9 @@
         "flye_genome_size": {
           "type": "integer",
           "title": "[de novo] Estimated genome size (bp)",
-          "description": "Estimated genome size for de novo assembly (e.g., 5000000 for a 5 Mb genome)."
+          "description": "Optional. Estimated genome size of the virus in bp (e.g., 30000 for a 30 kb genome). Leave empty to let Flye estimate it.",
+          "minimum": 1,
+          "help_text": "Required if Additional Flye options include --asm-coverage."
         },
         "min_read_length": {
           "type": "integer",
@@ -119,9 +121,16 @@
         "flye_opts": {
           "type": "string",
           "title": "[de novo] Additional Flye options",
-          "description": "Extra Flye arguments, e.g. --meta --iterations 2 --asm-coverage 50.",
+          "description": "Extra Flye arguments, e.g. --meta --iterations 2.",
           "default": "",
-          "help_text": "Enter command-line arguments only. Quoted values are supported."
+          "help_text": "Enter command-line arguments only. Quoted values are supported. --asm-coverage also requires the estimated genome size."
+        },
+        "polish_assembly": {
+          "type": "boolean",
+          "title": "[de novo] Polish assembly with Medaka",
+          "description": "Correct small errors in the Flye contigs with Medaka. Default on.",
+          "default": true,
+          "help_text": "Requires the basecalling model, detected from the FASTQ headers or set with Manual basecalling model. Switch off to keep the unpolished Flye contigs."
         },
         "min_coverage": {
           "type": "integer",
@@ -236,5 +245,5 @@
   "required": [
     "fastq"
   ],
-  "description": "Human herpesvirus: reference-based analysis or de novo Flye contigs."
+  "description": "Viral genome analysis from long reads: reference-based variant calling and consensus, or de novo assembly."
 }

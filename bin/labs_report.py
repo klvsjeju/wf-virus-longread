@@ -189,9 +189,10 @@ def render(samples, settings, output):
         versions = [('wf-virus-longread', settings.get('workflow_version', 'unknown'))]
         detected = settings.get('software_versions', {})
         for tool in ('Nextflow', 'fastcat', 'bgzip', 'minimap2', 'samtools',
-                     'bcftools', 'NanoPlot', 'Flye', 'Clair3', 'bamCoverage', 'snpEff', 'Python', 'Java'):
-            used = (tool not in {'Flye','Clair3','bamCoverage','snpEff','Java'} or
+                     'bcftools', 'NanoPlot', 'Flye', 'Medaka', 'Clair3', 'bamCoverage', 'snpEff', 'Python', 'Java'):
+            used = (tool not in {'Flye','Medaka','Clair3','bamCoverage','snpEff','Java'} or
                     (tool == 'Flye' and not settings.get('reference_based_assembly')) or
+                    (tool == 'Medaka' and not settings.get('reference_based_assembly') and settings.get('polish_assembly')) or
                     (tool in {'Clair3','bamCoverage'} and settings.get('reference_based_assembly')) or
                     (tool in {'snpEff','Java'} and settings.get('run_annotation') and settings.get('reference_based_assembly')))
             version = settings.get('nextflow_version','Not recorded') if tool == 'Nextflow' else detected.get(tool, 'Not detected' if used else 'Not used in this run')
@@ -256,7 +257,11 @@ def render(samples, settings, output):
         reference = [row for row in samples if row['mode'] == 'reference']
         if denovo:
             with report.add_section('Assembly summary statistics', 'Assembly'):
-                html.p('Flye de novo contigs and internal assembly statistics. No downstream consensus polishing is performed.')
+                if settings.get('polish_assembly'):
+                    html.p('Flye de novo contigs polished with Medaka, using the consensus model for each sample\'s basecalling model. '
+                           'The table shows Flye assembly statistics for the draft contigs; the unpolished draft is kept in flye/assembly.fasta.')
+                else:
+                    html.p('Flye de novo contigs and internal assembly statistics. Medaka polishing was switched off.')
                 per_sample(denovo, assembly_table)
         if reference:
             with report.add_section('Variant calling', 'Variants'):

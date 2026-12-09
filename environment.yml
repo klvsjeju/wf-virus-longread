@@ -1,4 +1,4 @@
-name: vzv
+name: wf-virus-longread
 channels:
  - conda-forge
  - bioconda

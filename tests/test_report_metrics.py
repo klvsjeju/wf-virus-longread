@@ -168,6 +168,8 @@ class MetricsTests(unittest.TestCase):
             self.assertTrue('Custom wf-virus-longread workflow maintained by klvsjeju.' in text)
             self.assertIn('Circular bird logo', text)
             self.assertIn('https://github.com/klvsjeju/wf-virus-longread', text)
+            self.assertIn('klvsjeju/wf-virus-longread', text)
+            self.assertNotIn('epi2me-labs/wf-virus-longread', text)
             self.assertIn('data:image/png;base64,', text)
             self.assertIn('background-image: url("data:image/png;base64,', text)
             self.assertIn('Research only', text)

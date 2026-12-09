@@ -74,7 +74,7 @@ def table(rows):
 
 def per_sample(samples, draw):
     if not samples:
-        html.p('No samples with analysis outputs.')
+        html.p('No samples have analysis results.')
         return
     tabs = Tabs()
     with tabs.add_dropdown_menu():
@@ -86,7 +86,7 @@ def per_sample(samples, draw):
 def variant_plots(sample):
     stats = sample.get('variants')
     if not stats:
-        html.p('No variant statistics available.')
+        html.p('No variant statistics are available for this sample.')
         return
     bases = list('ACGT')
     counts = pd.DataFrame(0.0, index=bases, columns=bases).rename_axis(
@@ -129,7 +129,7 @@ def variant_plots(sample):
 def coverage_plots(sample):
     rows = sample.get('coverage', [])
     if not rows:
-        html.p('No coverage data for sample, check input data and assembly quality.')
+        html.p('No coverage data are available for this sample. Check the input data and assembly quality.')
         return
     table([{'Reference': row['reference'], 'Reference span (bp)': row['length'],
             'Positions assessed': row['positions'], 'Mean depth': round(row['mean_depth'], 2),
@@ -154,25 +154,26 @@ def assembly_table(sample):
     if contigs:
         table([{label: row.get(key, '-') for key, label in names.items()} for row in contigs])
     else:
-        html.p('No contig-level assembly data are available for this sample. Check input data and assembly quality.')
+        html.p('No contig-level assembly data are available for this sample. Check the input data and assembly quality.')
 
 
 def consensus_table(sample):
     assembly = sample['assembly']
     table([{'Consensus sequences': assembly['sequences'], 'Total length (bp)': assembly['total_bases'],
             'Longest sequence (bp)': assembly['longest']}])
-    html.p('Consensus sequences are generated from independently DP/QUAL/AF-filtered PASS variants with the selected '
-           'bcftools consensus options and optional low-coverage mask. '
-           'Report variant statistics describe the independently DP/QUAL-selected normalized VCF. '
-           'Both VCFs require REF <= ALT allele depth (AD). Consensus uses PASS variants and can be restricted further by consensus options.')
+    html.p('The consensus is built by applying the consensus variant set (<sample>_norm.cons.vcf.gz) to the reference. '
+           'This set contains PASS variants that meet the consensus depth (DP), quality (QUAL) and allele frequency (AF) thresholds '
+           'and have at least as many reads supporting the alternative allele as the reference allele (REF <= ALT allele depth). '
+           'Additional consensus options can restrict it further. If masking is on, low-coverage positions are replaced with N. '
+           'The Variant calling section describes a separate, less strict variant list.')
     if 'Mask BED' in sample['files']:
-        html.a('Download low-coverage mask BED', href=quote(sample['files']['Mask BED'], safe='/'))
+        html.a('Download the low-coverage mask (BED)', href=quote(sample['files']['Mask BED'], safe='/'))
 
 
 def annotation_table(sample):
     data = sample.get('annotations')
     if data is None:
-        html.p('No annotation output is available for this sample.')
+        html.p('No annotation results are available for this sample.')
         return
     table(data['preview'])
 
@@ -211,7 +212,8 @@ def render(samples, settings, output):
         subtitle.add('Custom wf-virus-longread workflow maintained by klvsjeju. '
                      'Report components by Oxford Nanopore Technologies.')
         with report.add_section('Sample summary', 'Samples'):
-            html.p('Read count is before length filtering. Read length statistics use retained reads. For de novo runs, Consensus sequences counts assembled contigs.')
+            html.p('Read count is the number of reads before length filtering. Read length statistics use only the reads that were kept. '
+                   'In de novo runs, Consensus sequences is the number of assembled contigs.')
             table([{'Barcode': row.get('metadata', {}).get('barcode') or '-', 'Alias': row['sample'],
                     'Mode': row['mode'], 'Read count': row['reads'].get('input_read_count', row['reads']['read_count']),
                     'Min read length (bp)': row['reads'].get('min_length'),
@@ -227,12 +229,11 @@ def render(samples, settings, output):
                        for row in missing])
         if any(row['reads']['histograms'].get('length') and row['reads']['histograms'].get('quality') for row in samples):
             with report.add_section('Read summary', 'Reads'):
-                html.p('Read quality, read length and base yield from fastcat histograms. '
-                       'Use the dropdown menu to select a sample. Median lengths use histogram bins.')
+                html.p('Read quality, read length and base yield for each sample, calculated by fastcat. '
+                       'Select a sample from the dropdown menu. Median read lengths are estimated from histogram bins.')
                 if settings.get('effective_min_read_length', 0):
-                    html.p(f"De novo minimum read length: {settings['effective_min_read_length']} bp. "
-                           'Fastcat histograms describe reads that passed the filter. '
-                           'NanoPlot QC and Flye use only reads that meet the minimum length.')
+                    html.p(f"Minimum read length for de novo assembly: {settings['effective_min_read_length']} bp. "
+                           'These plots, the NanoPlot QC report and the Flye assembly use only reads of at least this length.')
                 histogram_dirs, names = [], []
                 for index, sample in enumerate(samples):
                     hist = sample['reads']['histograms']
@@ -252,22 +253,25 @@ def render(samples, settings, output):
                     HistogramSummary(seq_summary=tuple(histogram_dirs), sample_names=tuple(names),
                                      alignment_stats=False)
                 else:
-                    html.p('No read histograms available. See the per-sample NanoPlot QC reports in EPI2ME.')
+                    html.p('No read statistics are available. See each sample\'s NanoPlot QC report in EPI2ME.')
         denovo = [row for row in samples if row['mode'] == 'denovo']
         reference = [row for row in samples if row['mode'] == 'reference']
         if denovo:
             with report.add_section('Assembly summary statistics', 'Assembly'):
                 if settings.get('polish_assembly'):
-                    html.p('Flye de novo contigs polished with Medaka, using the consensus model for each sample\'s basecalling model. '
-                           'The table shows Flye assembly statistics for the draft contigs; the unpolished draft is kept in flye/assembly.fasta.')
+                    html.p('Contigs were assembled with Flye and polished with Medaka, using the Medaka model that matches each sample\'s basecalling model. '
+                           'The table shows Flye statistics for the draft (unpolished) contigs, which are kept in flye/assembly.fasta.')
                 else:
-                    html.p('Flye de novo contigs and internal assembly statistics. Medaka polishing was switched off.')
+                    html.p('Contigs were assembled with Flye. Medaka polishing was switched off, so the contigs are unpolished. '
+                           'The table shows Flye assembly statistics.')
                 per_sample(denovo, assembly_table)
         if reference:
             with report.add_section('Variant calling', 'Variants'):
-                html.p('Statistics from bcftools stats on the QUAL/DP-filtered normalized Clair3 VCF '
-                       '(<sample>_norm.vcf.gz), after the configured variant DP/QUAL selection and default REF <= ALT AD filter. Consensus DP/QUAL/AF selection is independent. Qualifying PASS and non-PASS records are included. '
-                       'Each reference-to-alternative substitution is shown separately.')
+                html.p('Variant statistics from bcftools stats on the filtered variant list (<sample>_norm.vcf.gz). '
+                       'This list keeps Clair3 variants that meet the variant depth (DP) and quality (QUAL) thresholds '
+                       'and have at least as many reads supporting the alternative allele as the reference allele (REF <= ALT allele depth). '
+                       'Both PASS and non-PASS variants are included. The consensus uses its own, separate filters. '
+                       'Each reference-to-alternative substitution is counted separately.')
                 counts_columns = ('records', 'SNPs', 'indels', 'MNPs',
                                   'multiallelic SNP sites', 'multiallelic sites',
                                   'no-ALTs', 'others')
@@ -293,10 +297,10 @@ def render(samples, settings, output):
                 with report.add_section('Variant annotations', 'snpEff'):
                     per_sample(reference, annotation_table)
         with report.add_section('Genome coverage', 'Depth'):
-            html.p('Read depth after alignment filtering: relative to the reference in reference mode, '
-                   'or to the Flye contigs in de novo mode. Percentages use assessed positions; '
-                   'Plots show mean depth in at most 500 bins per reference, for up to 20 longest references. '
-                   'Total, forward and reverse read depths are shown. Depth files retain full resolution. ')
+            html.p('Read depth after alignment filtering, measured against the reference (reference-based mode) '
+                   'or the final contigs (de novo mode). Percentages are calculated over all assessed positions. '
+                   'Plots show total, forward-strand and reverse-strand depth, averaged in up to 500 bins per sequence, '
+                   'for the 20 longest sequences. The depth files contain the full per-position values.')
             per_sample(samples, coverage_plots)
         apply_branding(report)
         report.write(str(output / 'wf-virus-longread-report.html'))

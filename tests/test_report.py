@@ -35,8 +35,8 @@ class ReportTests(unittest.TestCase):
             row['reads']['histograms']={'length':[[1000,1001,1]], 'quality':[[40,40.1,1]]}
             report.aggregate([row],{'effective_min_read_length':1000},p)
             text=(p/'wf-virus-longread-report.html').read_text()
-            self.assertTrue('De novo minimum read length: 1000 bp.' in text)
-            self.assertTrue('Fastcat histograms describe reads that passed the filter.' in text)
+            self.assertTrue('Minimum read length for de novo assembly: 1000 bp.' in text)
+            self.assertTrue('use only reads of at least this length.' in text)
 
     def test_reference_optional_mask(self):
         with tempfile.TemporaryDirectory() as d:

@@ -5,12 +5,24 @@ from dominate import tags as html
 from dominate.util import raw
 
 LOGO_LINK = 'https://github.com/klvsjeju/wf-virus-longread'
+WORKFLOW_NAME = 'klvsjeju/wf-virus-longread'
+UPSTREAM_NAME = 'epi2me-labs/wf-virus-longread'
 
 def descendants(node):
     yield node
     for child in getattr(node, 'children', []):
         if hasattr(child, 'children'):
             yield from descendants(child)
+
+def credit_repository(root):
+    """Name this repository where "About this report" says epi2me-labs/wf-virus-longread."""
+    def fix(value):
+        return value.replace(UPSTREAM_NAME, WORKFLOW_NAME) if isinstance(value, str) else value
+    for node in descendants(root):
+        node.children[:] = [fix(child) for child in node.children]
+        # dominate may wrap plain text in a text node that stores it in .text.
+        if isinstance(getattr(node, 'text', None), str):
+            node.text = fix(node.text)
 
 def apply_branding(report):
     """Style only the header; retain navigation controls and dynamic metadata."""
@@ -34,6 +46,7 @@ def apply_branding(report):
     if badges:
         badges[0].children.clear()
         badges[0].add('Research only')
+    credit_repository(getattr(report, 'addendum', report))
     css = '''
     :root { --workflow-red: #C00000; --workflow-badge: #B00020; --workflow-control-border: #000; }
     header { background: #fff; border: 7px solid var(--workflow-red); }

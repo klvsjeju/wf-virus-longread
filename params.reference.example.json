@@ -1,8 +1,0 @@
-{
-  "fastq": "/mnt/d/chat/input/fastq",
-  "sample": "sample01",
-  "reference_based_assembly": true,
-  "reference": "/mnt/d/chat/input/reference.fa",
-  "out_dir": "/mnt/d/chat/results/run01",
-  "run_annotation": false
-}

@@ -88,12 +88,6 @@ nextflow run . -profile standard \
   --out_dir output
 ```
 
-You can also store settings in a parameter file. Edit the paths in [params.denovo.example.json](params.denovo.example.json) or [params.reference.example.json](params.reference.example.json), then run:
-
-```bash
-nextflow run . -profile standard -params-file params.reference.example.json
-```
-
 The `standard` profile uses Docker. The `local` profile disables Docker and requires every tool and report dependency to be installed separately.
 
 

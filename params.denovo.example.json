@@ -1,7 +1,0 @@
-{
-  "fastq": "/mnt/d/chat/input/fastq",
-  "sample": "sample01",
-  "reference_based_assembly": false,
-  "out_dir": "/mnt/d/chat/results/run01",
-  "min_read_length": 1000
-}

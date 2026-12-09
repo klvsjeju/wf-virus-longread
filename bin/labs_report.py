@@ -184,7 +184,7 @@ def render(samples, settings, output):
         params_path = root / 'params.json'
         params_path.write_text(json.dumps({escaping.escape(str(key)): escaping.escape(str(value))
                                           for key, value in settings.items()
-                                          if key not in {'containers', 'container_override', 'software_versions'}}, indent=2))
+                                          if key not in {'containers', 'software_versions'}}, indent=2))
         versions_path = root / 'versions.csv'
         versions = [('wf-virus-longread', settings.get('workflow_version', 'unknown'))]
         detected = settings.get('software_versions', {})

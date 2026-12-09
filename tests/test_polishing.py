@@ -23,7 +23,7 @@ class PolishingConfigurationTests(unittest.TestCase):
         config = (ROOT / 'nextflow.config').read_text()
         self.assertRegex(config, re.compile(r'^\s*polish_assembly\s*=\s*true\s*$', re.M))
         self.assertIn("medaka = 'ontresearch/medaka:sha", config)
-        self.assertIn('withLabel: medaka { container = params.container ?: params.images.medaka }', config)
+        self.assertIn('withLabel: medaka { container = params.images.medaka }', config)
 
     def test_medaka_uses_standard_consensus_model_for_viruses(self):
         script = (ROOT / 'main.nf').read_text()

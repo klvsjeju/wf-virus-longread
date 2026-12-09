@@ -308,7 +308,7 @@ process WORKFLOW_REPORT {
    flye_read_type: 'nano-hq', flye_genome_size: params.flye_genome_size,
    polish_assembly: params.reference_based_assembly ? false : params.polish_assembly,
    override_basecaller_cfg: params.override_basecaller_cfg,
-   container_override: params.container, containers: params.images, threads: params.threads]
+   containers: params.images, threads: params.threads]
  def summary_files = summaries instanceof List ? summaries : [summaries]
  def encoded = groovy.json.JsonOutput.toJson(settings).bytes.encodeBase64().toString()
  """
@@ -461,15 +461,15 @@ workflow {
  def version_jobs = [
    ['common', params.images.wf_common, ['fastcat','bgzip','Python']],
    ['mapping', params.images.wf_bacterial, ['mini_align','minimap2','samtools','bcftools']],
-   ['nanoplot', params.container ?: params.images.nanoplot, ['NanoPlot']]]
+   ['nanoplot', params.images.nanoplot, ['NanoPlot']]]
  if (params.reference_based_assembly) {
-   version_jobs += [['clair3', params.container ?: params.images.clair3, ['Clair3']],
-                    ['coverage', params.container ?: params.images.deeptools, ['bamCoverage']]]
+   version_jobs += [['clair3', params.images.clair3, ['Clair3']],
+                    ['coverage', params.images.deeptools, ['bamCoverage']]]
    if (params.run_annotation) version_jobs += [
-     ['snpeff', params.container ?: params.images.snpeff, ['snpEff','Java']]]
+     ['snpeff', params.images.snpeff, ['snpEff','Java']]]
  } else {
    version_jobs += [['flye', params.images.wf_bacterial, ['Flye']]]
-   if (params.polish_assembly) version_jobs += [['medaka', params.container ?: params.images.medaka, ['Medaka']]]
+   if (params.polish_assembly) version_jobs += [['medaka', params.images.medaka, ['Medaka']]]
  }
  TOOL_VERSIONS(Channel.fromList(version_jobs))
  WORKFLOW_REPORT(SAMPLE_SUMMARY.out.toList(), missing_samples, sample_details, TOOL_VERSIONS.out.toList())

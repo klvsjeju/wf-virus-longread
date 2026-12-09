@@ -14,7 +14,6 @@ for tool in "$@"; do
  Medaka) command=(medaka --version);;
  Clair3) command=(run_clair3.sh --version);;
  snpEff) command=(snpEff -version);;
- SnpSift) command=(SnpSift -version);;
  Python) command=(python3 --version);;
  Java) command=(java -version);;
  *) printf '%s\tNot detected\n' "$tool" >> "$output"; continue;;

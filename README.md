@@ -249,8 +249,3 @@ The variant list (`norm.vcf.gz`) shows all reasonably supported variants, includ
 
 **How do I reuse an annotation database?**
 Select the same `snpeff_cache` folder in a later run. You can omit the GFF3 when exactly one verified database matches the reference.
-
-
-## Acknowledgements
-
-This workflow structure was adapted from EPI2ME's [wf-bacterial-genomes](https://github.com/epi2me-labs/wf-bacterial-genomes). 

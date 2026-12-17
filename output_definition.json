@@ -16,6 +16,14 @@
       "optional": false,
       "type": "aggregated"
     },
+    "depth-summary": {
+      "filepath": "depth_summary.tsv",
+      "title": "Depth and coverage summary",
+      "description": "Mean depth and coverage percentages for each sample and sequence.",
+      "mime-type": "text/tab-separated-values",
+      "optional": false,
+      "type": "aggregated"
+    },
     "basecaller": {
       "filepath": "{{ alias }}/metadata/basecaller.json",
       "title": "Basecalling model metadata",
@@ -117,6 +125,38 @@
       "title": "Alignment BAM index",
       "description": "Alignment BAM index",
       "mime-type": "application/octet-stream",
+      "optional": true,
+      "type": "per-sample"
+    },
+    "reference-flagstat-all": {
+      "filepath": "{{ alias }}/alignment/{{ alias }}_flagstat_all.txt",
+      "title": "Reference alignment statistics before filtering",
+      "description": "Use the primary mapped percentage for the fraction of input reads mapped to the reference.",
+      "mime-type": "text/plain",
+      "optional": true,
+      "type": "per-sample"
+    },
+    "reference-flagstat-filtered": {
+      "filepath": "{{ alias }}/alignment/{{ alias }}_flagstat.txt",
+      "title": "Reference alignment statistics after filtering",
+      "description": "Alignment counts for the filtered BAM used for variant calling.",
+      "mime-type": "text/plain",
+      "optional": true,
+      "type": "per-sample"
+    },
+    "reference-aligned-read-stats": {
+      "filepath": "{{ alias }}/alignment/{{ alias }}_aligned_read_stats.txt",
+      "title": "Reference aligned read statistics",
+      "description": "Read length distribution and other samtools statistics for reads retained after alignment to the reference.",
+      "mime-type": "text/plain",
+      "optional": true,
+      "type": "per-sample"
+    },
+    "denovo-aligned-read-stats": {
+      "filepath": "{{ alias }}/coverage/{{ alias }}_aligned_read_stats.txt",
+      "title": "De novo aligned read statistics",
+      "description": "Read length distribution and other samtools statistics for reads retained after alignment to the final contigs.",
+      "mime-type": "text/plain",
       "optional": true,
       "type": "per-sample"
     },

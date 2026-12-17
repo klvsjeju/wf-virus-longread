@@ -152,6 +152,43 @@ def annotations_summary(path, limit=None):
             'impacts': dict(impacts), 'effects': dict(effects)}
 
 
+def aligned_read_summary(path):
+    """Read lengths of the reads in a filtered BAM, from `samtools stats` SN and RL lines."""
+    if path is None or not path.exists():
+        return None
+    numbers, lengths = {}, []
+    with path.open() as handle:
+        for line in handle:
+            fields = line.rstrip('\n').split('\t')
+            if fields[0] == 'SN' and len(fields) >= 3:
+                key = fields[1].rstrip(':')
+                if key in ('raw total sequences', 'total length', 'maximum length'):
+                    numbers[key] = int(fields[2])
+            elif fields[0] == 'RL' and len(fields) >= 3 and int(fields[2]) > 0:
+                lengths.append((int(fields[1]), int(fields[2])))
+    count = numbers.get('raw total sequences', 0)
+    total_bases = numbers.get('total length')
+    median = None
+    if lengths:
+        total = sum(n for _, n in lengths)
+        lower_rank = (total + 1) // 2
+        upper_rank = total // 2 + 1
+        cumulative = 0
+        for length, n in sorted(lengths):
+            if cumulative < lower_rank <= cumulative + n:
+                lower_length = length
+            cumulative += n
+            if cumulative >= upper_rank:
+                median = (lower_length + length) / 2
+                break
+    return {'read_count': count,
+            'min_length': min(length for length, _ in lengths) if lengths else None,
+            'max_length': numbers.get('maximum length') if count else None,
+            'median_length': median,
+            'mean_length': round(total_bases / count, 1) if count and total_bases is not None else None,
+            'total_bases': total_bases or 0}
+
+
 def sample_summary(sample, mode, metadata, analysis, stats=None, flye=None, mask_depth=0, coverage=None):
     prefix = sample
     links = {'QC report': f'{sample}/qc/NanoPlot/{sample}_NanoPlot-report.html',
@@ -168,12 +205,17 @@ def sample_summary(sample, mode, metadata, analysis, stats=None, flye=None, mask
                       'Variants': f'{prefix}/varcalling/{sample}_norm.cons.vcf.gz',
                       'QUAL/DP-filtered normalized variants': f'{prefix}/varcalling/{sample}_norm.vcf.gz',
                       'Alignment BAM': f'{prefix}/alignment/{sample}_sorted.bam',
+                      'Alignment statistics (all reads)': f'{prefix}/alignment/{sample}_flagstat_all.txt',
+                      'Alignment statistics (filtered)': f'{prefix}/alignment/{sample}_flagstat.txt',
                       'Depth': f'{prefix}/alignment/{sample}.depth',
                       'Clair3 model selection': f'{prefix}/model_selection.json'})
         extra['coverage'] = coverage_with_strands(analysis / 'alignment', sample, mask_depth)
         extra['variants'] = variant_summary(analysis / 'varcalling/variants.stats')
         extra['variant_statistics_source'] = f'{sample}_norm.vcf.gz'
         extra['annotations'] = annotations_summary(analysis / 'annot/var.tsv')
+        extra['aligned_reads'] = aligned_read_summary(analysis / 'alignment' / f'{sample}_aligned_read_stats.txt')
+        if extra['aligned_reads'] is not None:
+            links['Aligned read statistics'] = f'{prefix}/alignment/{sample}_aligned_read_stats.txt'
         provenance = analysis / 'annot/annotation_provenance.json'
         if provenance.exists():
             extra['annotation_database'] = json.loads(provenance.read_text())
@@ -192,6 +234,9 @@ def sample_summary(sample, mode, metadata, analysis, stats=None, flye=None, mask
         extra['coverage'] = coverage_with_strands(coverage, sample) if coverage and coverage.is_dir() else []
         if coverage and coverage.is_dir():
             links['Depth'] = f'{sample}/coverage/{sample}.depth'
+            extra['aligned_reads'] = aligned_read_summary(coverage / f'{sample}_aligned_read_stats.txt')
+            if extra['aligned_reads'] is not None:
+                links['Aligned read statistics'] = f'{sample}/coverage/{sample}_aligned_read_stats.txt'
         links['Contigs FASTA'] = f'{prefix}/{sample}.contigs.fasta'
         links['Flye statistics'] = f'{prefix}/flye/assembly_info.txt'
         info = flye / 'assembly_info.txt' if flye and flye.is_dir() else None
@@ -208,6 +253,23 @@ def sample_summary(sample, mode, metadata, analysis, stats=None, flye=None, mask
                 assembly=fasta_stats(fasta), reads=read_summary(read_histograms(stats), basecaller, stats), files=links)
 
 
+DEPTH_COLUMNS = ['sample', 'barcode', 'mode', 'sequence', 'length_bp', 'positions_assessed', 'mean_depth',
+                 'covered_percent', 'at_30x_percent', 'at_50x_percent']
+
+
+def write_depth_summary(samples, path):
+    """One row per sample and sequence: the same depth statistics as the report's Genome coverage table."""
+    with path.open('w', newline='') as handle:
+        writer = csv.writer(handle, delimiter='\t', lineterminator='\n')
+        writer.writerow(DEPTH_COLUMNS)
+        for row in samples:
+            barcode = row.get('metadata', {}).get('barcode') or ''
+            for item in row.get('coverage') or []:
+                writer.writerow([row['sample'], barcode, row['mode'], item['reference'], item['length'],
+                                 item['positions'], f"{item['mean_depth']:.2f}", f"{item['covered_percent']:.3f}",
+                                 f"{item['at_30x_percent']:.3f}", f"{item['at_50x_percent']:.3f}"])
+
+
 def aggregate(summaries, settings, output):
     from labs_report import render
     samples = sorted(summaries, key=lambda x: x['sample'])
@@ -216,6 +278,7 @@ def aggregate(summaries, settings, output):
     results = {'missing_samples': settings.get('missing_samples', []), 'workflow': 'wf-virus-longread',
                'settings': settings, 'samples': samples}
     (output / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
+    write_depth_summary(samples, output / 'depth_summary.tsv')
     render(samples, settings, output)
 
 

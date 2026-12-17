@@ -82,10 +82,15 @@ process ALIGN_READS {
  script:
  """
  mkdir alignment
- mini_align -i '${reads}' -r '${ref}' -p raw -t ${task.cpus} -m
+ # -A keeps unmapped, secondary and supplementary records (mini_align otherwise applies -F 2308);
+ # the samtools view filter below still keeps only primary alignments with MAPQ >= min_mapq.
+ mini_align -i '${reads}' -r '${ref}' -p raw -t ${task.cpus} -m -A
+ samtools flagstat raw.bam > 'alignment/${sample}_flagstat_all.txt'
  samtools view -b -F 0x904 -q ${params.min_mapq} -o 'alignment/${sample}_sorted.bam' raw.bam
  samtools index -@ ${task.cpus} 'alignment/${sample}_sorted.bam'
  samtools flagstat 'alignment/${sample}_sorted.bam' > 'alignment/${sample}_flagstat.txt'
+ # Length statistics of the reads kept by the filter above (SN summary and RL read-length histogram).
+ samtools stats 'alignment/${sample}_sorted.bam' > 'alignment/${sample}_aligned_read_stats.txt'
  """
 }
 
@@ -251,6 +256,7 @@ process DE_NOVO_COVERAGE {
  samtools index reporting.bam
  export OPTIONS_RUNNER='${projectDir}/bin/run_options.py'
  bash '${projectDir}/bin/report_depth.sh' reporting.bam '${sample}' coverage
+ samtools stats reporting.bam > 'coverage/${sample}_aligned_read_stats.txt'
  """
 }
 
@@ -293,6 +299,7 @@ process WORKFLOW_REPORT {
  output:
  path 'wf-virus-longread-report.html'
  path 'results.json'
+ path 'depth_summary.tsv'
  script:
  def settings = [workflow_version: workflow.manifest.version, nextflow_version: nextflow.version.toString(),
    missing_samples: missing_samples,
@@ -366,7 +373,7 @@ workflow {
  } else samples = Channel.fromList(samples)
  def validated = samples.map { sample, reads ->
    if (!(sample ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/)) error "Invalid sample name: ${sample}"
-   if (sample.toLowerCase() in ['execution', 'results.json', 'wf-virus-longread-report.html']) {
+   if (sample.toLowerCase() in ['execution', 'results.json', 'depth_summary.tsv', 'wf-virus-longread-report.html']) {
      error "Sample name ${sample} conflicts with a shared workflow output; choose another sample name or alias"
    }
    reads.each { p -> if (p.toString().contains("'") || p.toString().contains('\n')) error 'Quotes/newlines in paths are unsupported' }

@@ -129,14 +129,14 @@ barcode02,Sample02
 
 1. **Assembly:** [Flye](https://github.com/mikolmogorov/Flye) assembles the reads in `--nano-hq` mode. If you enter the estimated genome size (`flye_genome_size`), Flye uses it; otherwise Flye estimates the size itself.
 2. **Polishing:** [Medaka](https://github.com/nanoporetech/medaka) corrects small errors left by Flye, mostly in runs of the same base (homopolymers). The reads are aligned to the Flye contigs and Medaka's consensus model for the reads' basecalling model is applied. The unpolished draft is kept as `flye/assembly.fasta`. Switch this off with `polish_assembly`.
-3. **Coverage check:** reads are mapped back to the final contigs with [minimap2](https://github.com/lh3/minimap2) to measure total, forward and reverse depth. This step only reports coverage; it does not change the contigs.
+3. **Coverage check:** reads are mapped back to the final contigs with [minimap2](https://github.com/lh3/minimap2) to measure total, forward and reverse depth. This step only reports coverage; it does not change the contigs. The length statistics of the reads kept here (primary alignments with MAPQ ≥ `min_mapq`) are saved as `coverage/<sample>_aligned_read_stats.txt` and shown in **Aligned read summary**.
 
 Polishing needs the basecalling model, which is read from the FASTQ headers or chosen in **Advanced options > Manual basecalling model** (`override_basecaller_cfg`). If it cannot be found, the run stops and asks you to choose the model or switch polishing off.
 
 
 ### 2b. Reference-based analysis
 
-1. **Alignment:** reads are aligned to your reference with minimap2. [samtools](https://www.htslib.org/) removes unmapped, secondary, supplementary and low mapping-quality (below `min_mapq`) alignments.
+1. **Alignment:** reads are aligned to your reference with minimap2. `<sample>_flagstat_all.txt` summarizes the alignments before filtering. [samtools](https://www.htslib.org/) removes unmapped, secondary, supplementary and low mapping-quality (below `min_mapq`) alignments. `<sample>_flagstat.txt` summarizes the alignments kept for variant calling. The **Aligned read summary** section reports their read lengths using `<sample>_aligned_read_stats.txt`.
 2. **Variant calling:** [Clair3](https://github.com/HKU-BAL/Clair3) calls variants in haploid-sensitive mode. Its model is chosen from the basecalling model recorded in the reads.
 3. **Variant filtering:** [bcftools](https://www.htslib.org/) normalises the calls and writes two separately filtered VCFs:
    - `<sample>_norm.vcf.gz` is the **variant list** used in the report and for annotation. By default it keeps variants with depth ≥30 and quality ≥10.
@@ -208,6 +208,7 @@ Results are grouped by sample. Only the folders relevant to the selected mode ar
 <out_dir>/
 ├── wf-virus-longread-report.html   # Interactive report for all samples
 ├── results.json                    # Structured results and run settings
+├── depth_summary.tsv               # Mean depth and coverage per sample and sequence
 ├── execution/                      # Nextflow report, timeline and trace
 ├── annotation_database/            # snpEff databases (annotation only)
 └── <sample>/
@@ -215,8 +216,8 @@ Results are grouped by sample. Only the folders relevant to the selected mode ar
     ├── metadata/                   # Basecaller info and read statistics
     ├── <sample>.contigs.fasta      # [de novo] Final (polished) contigs
     ├── flye/                       # [de novo] Flye output, incl. unpolished draft
-    ├── coverage/                   # [de novo] Depth on contigs
-    ├── alignment/                  # [reference-based] BAM and depth
+    ├── coverage/                   # [de novo] Depth and aligned read statistics on contigs
+    ├── alignment/                  # [reference-based] BAM, depth, flagstat and aligned read statistics
     ├── varcalling/                 # [reference-based] VCFs, consensus, mask
     ├── annot/                      # [annotation] Annotated VCF, TSV, Excel
     └── model_selection.json        # [reference-based] Clair3 model used

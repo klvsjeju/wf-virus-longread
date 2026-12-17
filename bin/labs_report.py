@@ -254,6 +254,22 @@ def render(samples, settings, output):
                                      alignment_stats=False)
                 else:
                     html.p('No read statistics are available. See each sample\'s NanoPlot QC report in EPI2ME.')
+        aligned = [row for row in samples if row.get('aligned_reads')]
+        if aligned:
+            with report.add_section('Aligned read summary', 'Aligned'):
+                html.p(f"Length statistics of the reads kept after alignment filtering, calculated by samtools stats: primary alignments "
+                       f"with MAPQ of at least {settings.get('min_mapq', 20)}, aligned to the reference (reference-based mode) "
+                       'or to the final contigs (de novo mode). Unmapped reads and reads with a lower MAPQ are not included. '
+                       'Lengths are whole read lengths, including soft-clipped bases. Compare with the Sample summary, '
+                       'which describes all reads before alignment.')
+                table([{'Sample': row['sample'], 'Mode': row['mode'],
+                        'Aligned reads': row['aligned_reads']['read_count'],
+                        'Min read length (bp)': row['aligned_reads']['min_length'],
+                        'Median read length (bp)': row['aligned_reads']['median_length'],
+                        'Mean read length (bp)': row['aligned_reads']['mean_length'],
+                        'Max read length (bp)': row['aligned_reads']['max_length'],
+                        'Aligned read bases (bp)': row['aligned_reads']['total_bases']}
+                       for row in aligned])
         denovo = [row for row in samples if row['mode'] == 'denovo']
         reference = [row for row in samples if row['mode'] == 'reference']
         if denovo:

@@ -3,6 +3,7 @@ import gzip
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location('inputs', Path(__file__).resolve().parents[1] / 'bin/inputs.py')
@@ -101,6 +102,22 @@ class FastcatMetadataTests(unittest.TestCase):
             result = json.loads((root / 'basecaller.json').read_text())
             self.assertEqual(result['selected'], self.MODEL)
             self.assertEqual(result['records_scanned'], 1)
+
+    def test_unfiltered_base_totals_requested_only_after_short_read_exclusion(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            stats = self.write_stats(root, self.MODEL, 1)
+            reads = root / 'original.fastq.gz'
+            retained = root / 'retained.fastq.gz'
+            for excluded in (0, 1):
+                (stats / 'per-file-stats.tsv').write_text(f'n_seqs\tr_too_short\n1\t{excluded}\n')
+                with patch.object(inputs.subprocess, 'run') as run:
+                    inputs.fastcat_metadata(stats, root / 'metadata.json', [reads], filtered_reads=retained)
+                    if excluded:
+                        self.assertEqual(run.call_args.args[0], [
+                            'fastcat', '-f', str(stats / 'per-file-input-stats.tsv'), str(reads)])
+                    else:
+                        run.assert_not_called()
 
     def test_missing_fastcat_model_uses_previous_rg_fallback(self):
         with tempfile.TemporaryDirectory() as directory:

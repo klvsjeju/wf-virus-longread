@@ -4,7 +4,9 @@ import csv
 import gzip
 import json
 import re
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -88,12 +90,20 @@ def write_metadata(metadata, detected, override, detection_sources, records, rec
 def fastcat_metadata(stats, metadata, paths, override='', filtered_reads=None):
     """Use fastcat stats and scan headers when its model counts are incomplete."""
     with (stats / 'per-file-stats.tsv').open(newline='') as handle:
-        file_counts = [int(row['n_seqs']) for row in csv.DictReader(handle, delimiter='\t')]
+        rows = list(csv.DictReader(handle, delimiter='\t'))
+    file_counts = [int(row['n_seqs']) for row in rows]
     if (len(file_counts) != len(paths) or not sum(file_counts)
             or any(count < 0 for count in file_counts)
             or (filtered_reads is None and not all(file_counts))):
         raise ValueError('fastcat did not report reads for every input FASTQ')
     records = sum(file_counts)
+    if filtered_reads is not None and any(int(row.get('r_too_short', 0)) for row in rows):
+        # The filtered statistics omit the bases from discarded reads. Get exact input
+        # totals only when needed, keeping fastcat's other outputs in a temporary folder.
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(['fastcat', '-f', str((stats / 'per-file-input-stats.tsv').resolve()),
+                            *(str(Path(path).resolve()) for path in paths)],
+                           cwd=tmp, stdout=subprocess.DEVNULL, check=True)
     with (stats / 'per-file-basecallers.tsv').open(newline='') as handle:
         models = [(row['basecaller'], int(row['count']))
                   for row in csv.DictReader(handle, delimiter='\t')

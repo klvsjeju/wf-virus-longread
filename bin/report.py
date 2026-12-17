@@ -45,6 +45,7 @@ def read_summary(histograms, metadata, stats=None):
                 median = int(start)
                 break
     result = {'read_count': count or metadata.get('records_scanned'),
+            'input_total_bases': None,
             'min_length': None,
             'max_length': None,
             'median_length': median,
@@ -55,6 +56,16 @@ def read_summary(histograms, metadata, stats=None):
             rows = list(csv.DictReader(handle, delimiter='\t'))
         result['input_read_count'] = sum(int(row.get('r_record_ok', row['n_seqs'])) for row in rows)
         result['excluded_short_reads'] = sum(int(row.get('r_too_short', 0)) for row in rows)
+        input_rows = rows
+        input_stats = stats / 'per-file-input-stats.tsv'
+        if input_stats.exists():
+            with input_stats.open() as handle:
+                input_rows = list(csv.DictReader(handle, delimiter='\t'))
+            result['input_read_count'] = sum(int(row['n_seqs']) for row in input_rows)
+        elif result['excluded_short_reads']:
+            input_rows = []  # Older runs have retained bases only.
+        if input_rows and all((row.get('n_bases') or '').isdigit() for row in input_rows):
+            result['input_total_bases'] = sum(int(row['n_bases']) for row in input_rows)
         for key, combine in [('min_length', min), ('max_length', max)]:
             values = [int(row[key]) for row in rows
                       if int(row['n_seqs']) > 0 and (row.get(key) or '').isdigit()]

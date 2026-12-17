@@ -57,6 +57,19 @@ class MetricsTests(unittest.TestCase):
             self.assertEqual(result['min_length'], 1099)
             self.assertEqual(result['max_length'], 1201)
 
+    def test_total_input_bases_across_files_before_length_filter(self):
+        with tempfile.TemporaryDirectory() as directory:
+            stats = Path(directory)
+            header = 'n_seqs\tn_bases\tr_record_ok\tr_too_short\n'
+            retained = stats / 'per-file-stats.tsv'
+            retained.write_text(header + '2\t2300\t2\t0\n1\t1400\t1\t0\n')
+            self.assertEqual(report.read_summary({}, {}, stats)['input_total_bases'], 3700)
+            retained.write_text(header + '2\t2300\t3\t1\n0\t0\t1\t1\n')
+            self.assertIsNone(report.read_summary({}, {}, stats)['input_total_bases'])
+            (stats / 'per-file-input-stats.tsv').write_text(header + '3\t2420\t3\t0\n1\t333\t1\t0\n')
+            result = report.read_summary({}, {}, stats)
+            self.assertEqual((result['input_total_bases'], result['input_read_count']), (2753, 4))
+
     def test_bcftools_stats_and_annotation_limits(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

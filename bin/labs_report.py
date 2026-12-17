@@ -212,10 +212,11 @@ def render(samples, settings, output):
         subtitle.add('Custom wf-virus-longread workflow maintained by klvsjeju. '
                      'Report components by Oxford Nanopore Technologies.')
         with report.add_section('Sample summary', 'Samples'):
-            html.p('Read count is the number of reads before length filtering. Read length statistics use only the reads that were kept. '
+            html.p('Total base (bp) and Reads count all input bases and reads before length filtering. Read length statistics use only the reads that were kept. '
                    'In de novo runs, Consensus sequences is the number of assembled contigs.')
             table([{'Barcode': row.get('metadata', {}).get('barcode') or '-', 'Alias': row['sample'],
-                    'Mode': row['mode'], 'Read count': row['reads'].get('input_read_count', row['reads']['read_count']),
+                    'Mode': row['mode'], 'Total base (bp)': row['reads'].get('input_total_bases'),
+                    'Reads': row['reads'].get('input_read_count', row['reads']['read_count']),
                     'Min read length (bp)': row['reads'].get('min_length'),
                     'Max read length (bp)': row['reads'].get('max_length'),
                     'Median read length (bp)': row['reads']['median_length'],
